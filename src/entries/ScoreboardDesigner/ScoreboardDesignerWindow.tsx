@@ -551,7 +551,14 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 	const protectedSource = saved && published?.kind === "custom" && published.sourceId === saved.id;
 	const blocked = library?.storageStatus.state === "blocked";
 	const inputs = useMemo(
-		() => (mode === "Live" ? inputsFromLiveState(live) : samples),
+		() =>
+			mode === "Live"
+				? inputsFromLiveState(live)
+				: {
+						...samples,
+						homeLogoId: live.teamHomeLogoId,
+						awayLogoId: live.teamAwayLogoId,
+					},
 		[mode, live, samples],
 	);
 	const sampleEdits = useMemo<PendingEdits>(() => ({ stage: () => undefined, flush: () => undefined }), []);

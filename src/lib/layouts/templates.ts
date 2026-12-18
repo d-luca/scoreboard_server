@@ -9,6 +9,7 @@ import type { LayoutTextStyle } from "../../bindings/LayoutTextStyle";
 type Container = Extract<LayoutElement, { kind: "container" }>;
 type Value = Extract<LayoutElement, { kind: "value" }>;
 type Rectangle = Extract<LayoutElement, { kind: "rectangle" }>;
+type Logo = Extract<LayoutElement, { kind: "logo" }>;
 
 export const templateId = (index: number): string =>
 	`00000000-0000-4000-8000-${index.toString(16).padStart(12, "0")}`;
@@ -99,6 +100,17 @@ export function value(index: number, binding: LayoutBinding, overrides: Partial<
 		binding,
 		textStyle: textStyle(),
 		animation: "none",
+		...overrides,
+	};
+}
+
+export function logo(index: number, team: "home" | "away", overrides: Partial<Logo> = {}): Logo {
+	return {
+		kind: "logo",
+		id: templateId(index),
+		hidden: false,
+		frame: frame(64, 64),
+		team,
 		...overrides,
 	};
 }

@@ -457,8 +457,9 @@ Implementation evidence:
   originals in blocked mode. Confirmed recovery checks file identity before and
   after an exclusive, synced backup, then installs an empty document with advanced
   runtime revisions.
-- [Desktop wiring](../../../src-tauri/src/lib.rs) registers all seven approved
-  commands. [AppState](../../../src-tauri/src/state.rs) owns the service and
+- [Desktop wiring](../../../src-tauri/src/lib.rs) registers the layout commands.
+  The seven approved value bindings and both team-logo elements use the shared
+  published renderer. [AppState](../../../src-tauri/src/state.rs) owns the service and
   publishes desktop library/status events separately from the public frozen
   publication event. Only the latter enters the server event channel.
 - Duplicate preparation returns an unpublished draft with fresh node/metadata ids

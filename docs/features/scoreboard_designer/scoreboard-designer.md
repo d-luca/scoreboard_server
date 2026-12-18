@@ -59,14 +59,18 @@ including transparency.
 | Rendering area | Exactly one root; defines output bounds                      |
 | Container/area | Repeatable, generic and nestable; groups and styles children |
 | Bound value    | Each named match value may appear at most once               |
+| Team logo      | Home Logo and Away Logo; each binding may appear once        |
 | Static text    | Repeatable user-defined labels                               |
 | Rectangle      | Repeatable decoration, including team-colour bars            |
 | Separator      | Repeatable horizontal or vertical decoration                 |
 
 The unique bound values are timer, period prefix, period number, home name, home
-score, away name and away score. Prefix and period number are separate elements,
-not one inseparable formatted label. Existing match-value formatting remains the
-baseline; configurable timer-format variants are not part of this initial scope.
+score, away name and away score. Home Logo and Away Logo are also unique bindings.
+Logo elements read the active team's optional immutable image asset; the layout
+stores only which side it binds to, not the image itself. Prefix and period number
+are separate elements, not one inseparable formatted label. Existing match-value
+formatting remains the baseline; configurable timer-format variants are not part
+of this initial scope.
 
 Areas are not special semantic parents. A user may name a generic container
 "Timer area" or "Scoreboard area", but the timer can be placed in another
@@ -249,7 +253,7 @@ existing dimension rounding. Raw frame batches are limited to 32 MiB and
 
 ## Deferred capabilities
 
-- Imported images/logos and fonts, gradients, shadows, rotation and skew in
+- Arbitrary image layers and fonts, gradients, shadows, rotation and skew in
   custom layouts.
 - Additional score-animation effects and animated transitions in exported video.
 - Multi-selection, bulk alignment/distribution and element copy/paste.

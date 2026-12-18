@@ -25,7 +25,7 @@ use scoreboard_server_lib::presets::{
     TeamPresetPatch,
 };
 use scoreboard_server_lib::recording::{
-    RecentRecording, RecordingStatus, RecordingStopped, Snapshot,
+    RecentRecording, RecordingLogoAsset, RecordingStatus, RecordingStopped, Snapshot,
 };
 use scoreboard_server_lib::settings::{HotkeyBinding, Settings, SettingsPatch};
 use scoreboard_server_lib::state::{
@@ -65,6 +65,7 @@ fn export_bindings() {
     RecordingStopped::export().expect("failed to export RecordingStopped");
     RecentRecording::export().expect("failed to export RecentRecording");
     Snapshot::export().expect("failed to export Snapshot");
+    RecordingLogoAsset::export().expect("failed to export RecordingLogoAsset");
     VideoGenerationConfig::export().expect("failed to export VideoGenerationConfig");
     GenerationStep::export().expect("failed to export GenerationStep");
     GenerationProgress::export().expect("failed to export GenerationProgress");

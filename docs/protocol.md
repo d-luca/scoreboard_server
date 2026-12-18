@@ -20,8 +20,9 @@ so a Rust type change without regenerated bindings cannot land.
 ## Match state
 
 [`ScoreboardState`](../src/bindings/ScoreboardState.ts) is the whole match: team names,
-scores, colors, `timer` (seconds), `half`, `halfPrefix`, `isTimerRunning`,
-`timerDirection`, the three loadouts, `eventLogo` (reserved, unused) and `revision`.
+scores, colors, optional home/away logo asset ids, `timer` (seconds), `half`,
+`halfPrefix`, `isTimerRunning`, `timerDirection`, the three loadouts, `eventLogo`
+(reserved, unused) and `revision`.
 
 Defaults: `HOME` / `AWAY`, `#00ff00` / `#ff0000`, prefix `PERIODO`, loadouts
 900 / 2700 / 1200 s, direction `down`.
@@ -120,6 +121,7 @@ Router: [server/mod.rs](../src-tauri/src/server/mod.rs). Bound to `0.0.0.0`, def
 | `GET`  | `/control`                   | `?t=<token>` | Phone remote; a valid `t` sets the cookie and redirects to `/control`   |
 | `GET`  | `/api/scoreboard`            | —            | `ScoreboardState` JSON                                                  |
 | `GET`  | `/api/scoreboard/{property}` | —            | `text/plain` scalar; `404` for unknown property                         |
+| `GET`  | `/api/team-logos/{id}`       | —            | Immutable PNG/JPEG bytes for a team logo asset                          |
 | `POST` | `/api/scoreboard`            | token        | Body `ScoreboardPatch` → `{ "success": true, "data": ScoreboardState }` |
 | `POST` | `/api/action`                | token        | Body `Action` → same response                                           |
 | `GET`  | `/buzzer.mp3`                | —            | User-selected buzzer or the bundled default                             |

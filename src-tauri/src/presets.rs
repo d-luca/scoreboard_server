@@ -59,6 +59,9 @@ pub struct TeamPreset {
     /// deserialize as ungrouped.
     #[serde(default)]
     pub group_id: Option<String>,
+    /// Optional immutable image asset in `app_config_dir()/team-logos`.
+    #[serde(default)]
+    pub logo_id: Option<String>,
 }
 
 /// A fixture: two team references. Carries no match values.
@@ -88,6 +91,10 @@ pub struct TeamPresetPatch {
     #[serde(default, deserialize_with = "deserialize_nullable_group_id")]
     #[ts(optional, type = "string | null")]
     pub group_id: Option<Option<String>>,
+    /// Missing leaves the logo unchanged; `null` removes it.
+    #[serde(default, deserialize_with = "deserialize_nullable_group_id")]
+    #[ts(optional, type = "string | null")]
+    pub logo_id: Option<Option<String>>,
 }
 
 fn deserialize_nullable_group_id<'de, D>(
@@ -221,15 +228,20 @@ pub fn create_team(
     name: &str,
     color: &str,
     group_id: Option<&str>,
+    logo_id: Option<&str>,
 ) -> Result<TeamPreset, DomainError> {
     if let Some(group_id) = group_id {
         find_group(library, group_id)?;
+    }
+    if let Some(logo_id) = logo_id {
+        crate::team_logos::validate_id(logo_id).map_err(DomainError::Validation)?;
     }
     let team = TeamPreset {
         id: new_id(library),
         name: crate::state::validate_name(name)?,
         color: crate::state::validate_color(color)?,
         group_id: group_id.map(str::to_string),
+        logo_id: logo_id.map(str::to_string),
     };
     library.teams.push(team.clone());
     Ok(team)
@@ -264,6 +276,14 @@ pub fn update_team(
         Some(None) => Some(None),
         None => None,
     };
+    let logo_id = match patch.logo_id {
+        Some(Some(logo_id)) => {
+            crate::team_logos::validate_id(&logo_id).map_err(DomainError::Validation)?;
+            Some(Some(logo_id))
+        }
+        Some(None) => Some(None),
+        None => None,
+    };
     let team = &mut library.teams[index];
     if let Some(name) = name {
         team.name = name;
@@ -273,6 +293,9 @@ pub fn update_team(
     }
     if let Some(group_id) = group_id {
         team.group_id = group_id;
+    }
+    if let Some(logo_id) = logo_id {
+        team.logo_id = logo_id;
     }
     Ok(team.clone())
 }
@@ -556,8 +579,8 @@ mod tests {
 
     fn library_with_two_teams() -> (PresetLibrary, TeamPreset, TeamPreset) {
         let mut library = PresetLibrary::empty();
-        let home = create_team(&mut library, "LIONS", "#c81e1e", None).unwrap();
-        let away = create_team(&mut library, "TIGERS", "#1e5fc8", None).unwrap();
+        let home = create_team(&mut library, "LIONS", "#c81e1e", None, None).unwrap();
+        let away = create_team(&mut library, "TIGERS", "#1e5fc8", None, None).unwrap();
         (library, home, away)
     }
 
@@ -580,18 +603,18 @@ mod tests {
     #[test]
     fn create_validates_name_and_color() {
         let mut library = PresetLibrary::empty();
-        let team = create_team(&mut library, "  bears  ", "#ABCDEF", None).unwrap();
+        let team = create_team(&mut library, "  bears  ", "#ABCDEF", None, None).unwrap();
         assert_eq!(team.name, "bears", "validate_name trims, never uppercases");
         assert_eq!(team.color, "#abcdef");
         assert_eq!(team.id.len(), 12);
         assert!(team.id.chars().all(|c| c.is_ascii_hexdigit()));
 
-        assert!(create_team(&mut library, "   ", "#123456", None).is_err());
-        assert!(create_team(&mut library, "OK", "red", None).is_err());
+        assert!(create_team(&mut library, "   ", "#123456", None, None).is_err());
+        assert!(create_team(&mut library, "OK", "red", None, None).is_err());
         assert_eq!(library.teams.len(), 1, "failed creates must not append");
 
         let long = "X".repeat(MAX_NAME_LEN + 10);
-        let team = create_team(&mut library, &long, "#123456", None).unwrap();
+        let team = create_team(&mut library, &long, "#123456", None, None).unwrap();
         assert_eq!(
             team.name.len(),
             MAX_NAME_LEN,
@@ -603,8 +626,8 @@ mod tests {
     fn groups_can_be_renamed_and_deleted_without_losing_teams_or_fixtures() {
         let mut library = PresetLibrary::empty();
         let group = create_group(&mut library, "  Division A  ").unwrap();
-        let home = create_team(&mut library, "LIONS", "#c81e1e", Some(&group.id)).unwrap();
-        let away = create_team(&mut library, "TIGERS", "#1e5fc8", None).unwrap();
+        let home = create_team(&mut library, "LIONS", "#c81e1e", Some(&group.id), None).unwrap();
+        let away = create_team(&mut library, "TIGERS", "#1e5fc8", None, None).unwrap();
         let fixture = create_match(&mut library, None, &home.id, &away.id).unwrap();
 
         let renamed = update_group(
@@ -628,7 +651,7 @@ mod tests {
     fn team_group_patch_distinguishes_omitted_from_null_and_validates_ids() {
         let mut library = PresetLibrary::empty();
         let group = create_group(&mut library, "Division A").unwrap();
-        let team = create_team(&mut library, "LIONS", "#c81e1e", Some(&group.id)).unwrap();
+        let team = create_team(&mut library, "LIONS", "#c81e1e", Some(&group.id), None).unwrap();
 
         let omitted = serde_json::from_str::<TeamPresetPatch>(r#"{"name":"BEARS"}"#).unwrap();
         let updated = update_team(&mut library, &team.id, omitted).unwrap();
@@ -868,20 +891,54 @@ mod tests {
 
     #[tokio::test]
     async fn preset_load_applies_identity_to_settings_and_scoreboard() {
-        let (library, fixture) = library_with_fixture();
-        let state = AppState::with_presets(library);
+        let (mut library, fixture) = library_with_fixture();
+        let logo_id = "00000000-0000-4000-8000-000000000001";
+        update_team(
+            &mut library,
+            &fixture.home_team_id,
+            TeamPresetPatch {
+                logo_id: Some(Some(logo_id.into())),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let state = AppState::with_settings(
+            Settings {
+                team_home_logo_id: Some("00000000-0000-4000-8000-000000000002".into()),
+                team_away_logo_id: Some("00000000-0000-4000-8000-000000000003".into()),
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        *state.presets.write().await = library;
 
         let settings: Settings = state.preset_load(&fixture.id).await.unwrap();
         assert_eq!(settings.team_home_name, "LIONS");
         assert_eq!(settings.team_away_name, "TIGERS");
         assert_eq!(settings.team_home_color, "#c81e1e");
         assert_eq!(settings.team_away_color, "#1e5fc8");
+        assert_eq!(settings.team_home_logo_id.as_deref(), Some(logo_id));
+        assert_eq!(settings.team_away_logo_id, None);
 
         let sb = state.current().await;
         assert_eq!(sb.team_home_name, "LIONS");
         assert_eq!(sb.team_away_name, "TIGERS");
+        assert_eq!(sb.team_home_logo_id.as_deref(), Some(logo_id));
+        assert_eq!(sb.team_away_logo_id, None);
 
         assert!(state.preset_load("ffffffffffff").await.is_err());
+    }
+
+    #[test]
+    fn team_logo_patch_distinguishes_omitted_from_null() {
+        let patch: TeamPresetPatch = serde_json::from_str(r#"{"logoId":null}"#).unwrap();
+        assert_eq!(patch.logo_id, Some(None));
+        let patch: TeamPresetPatch =
+            serde_json::from_str(r#"{"logoId":"00000000-0000-4000-8000-000000000001"}"#).unwrap();
+        assert_eq!(
+            patch.logo_id,
+            Some(Some("00000000-0000-4000-8000-000000000001".into()))
+        );
     }
 
     #[tokio::test]
@@ -891,10 +948,10 @@ mod tests {
         state.dispatch(Action::ScoreHomeInc).await.unwrap();
         state.dispatch(Action::HalfInc).await.unwrap();
         state
-            .dispatch(Action::Patch(ScoreboardPatch {
+            .dispatch(Action::Patch(Box::new(ScoreboardPatch {
                 timer: Some(300),
                 ..Default::default()
-            }))
+            })))
             .await
             .unwrap();
 

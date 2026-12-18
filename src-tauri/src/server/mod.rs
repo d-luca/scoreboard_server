@@ -51,6 +51,7 @@ pub fn router(shared: Shared) -> Router {
             get(routes::get_state).post(routes::post_patch),
         )
         .route("/api/scoreboard/{property}", get(routes::get_property))
+        .route("/api/team-logos/{id}", get(routes::get_team_logo))
         .route("/api/action", post(routes::post_action))
         .route("/ws", get(ws::handler))
         .route("/scoreboard", get(assets::scoreboard_page))

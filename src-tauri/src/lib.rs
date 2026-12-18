@@ -10,6 +10,7 @@ pub mod recording;
 mod server;
 pub mod settings;
 pub mod state;
+pub mod team_logos;
 mod timer;
 pub mod video;
 pub mod windows;
@@ -25,7 +26,7 @@ use presets::{
     MatchPreset, MatchPresetPatch, PresetLibrary, TeamGroup, TeamGroupPatch, TeamPreset,
     TeamPresetPatch,
 };
-use recording::{RecentRecording, RecordingStatus, RecordingStopped, Snapshot};
+use recording::{RecentRecording, RecordingLogoAsset, RecordingStatus, RecordingStopped, Snapshot};
 use settings::SettingsPatch as SettingsPatchInput;
 use state::{Action, ScoreboardState, ServerInfo, ServerStatus};
 use tauri::Manager;
@@ -231,11 +232,12 @@ async fn team_preset_create(
     name: String,
     color: String,
     group_id: Option<String>,
+    logo_id: Option<String>,
     state: tauri::State<'_, Shared>,
 ) -> Result<TeamPreset, String> {
     state
         .inner()
-        .team_preset_create(&name, &color, group_id.as_deref())
+        .team_preset_create(&name, &color, group_id.as_deref(), logo_id.as_deref())
         .await
         .map_err(|error| error.to_string())
 }
@@ -251,6 +253,26 @@ async fn team_preset_update(
         .team_preset_update(&id, patch)
         .await
         .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn team_logo_select(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .add_filter("Team logo", &["png", "jpg", "jpeg"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = picked.into_path().map_err(|error| error.to_string())?;
+    team_logos::import(&app, &path).map(Some)
+}
+
+#[tauri::command]
+async fn team_logo_data(app: tauri::AppHandle, id: String) -> Result<String, String> {
+    Ok(team_logos::read(&app, &id)?.data_url())
 }
 
 #[tauri::command]
@@ -578,6 +600,14 @@ async fn video_frames(
     video::frames(state.inner(), start, count)
 }
 
+#[tauri::command]
+async fn video_logo_asset(
+    id: String,
+    state: tauri::State<'_, Shared>,
+) -> Result<RecordingLogoAsset, String> {
+    video::logo_asset(state.inner(), &id)
+}
+
 /// One rendered batch as a raw IPC body:
 /// `[u32 LE start][u32 LE frame_count][frame_count × width × height × 4]`.
 /// The frontend passes the `Uint8Array` as the *sole* invoke argument so
@@ -796,6 +826,8 @@ pub fn run() {
             designer_lifecycle::designer_resolve_close,
             team_preset_create,
             team_preset_update,
+            team_logo_select,
+            team_logo_data,
             team_preset_delete,
             team_group_create,
             team_group_update,
@@ -818,6 +850,7 @@ pub fn run() {
             video_select_output,
             video_generate,
             video_frames,
+            video_logo_asset,
             video_push_frames,
             video_cancel,
             video_progress,

@@ -12,6 +12,8 @@ import {
 } from "@/components/ui/Select";
 import { INPUT_CLASS } from "@/entries/Settings/constants";
 import { matchDisplayName, usePresetsStore } from "@/lib/stores/presetsStore";
+import { TeamLogoImage } from "@/components/TeamLogoImage";
+import { invoke } from "@tauri-apps/api/core";
 import type { PresetLibrary } from "@/bindings/PresetLibrary";
 import React from "react";
 import { PresetList } from "../PresetList";
@@ -20,9 +22,10 @@ interface TeamDraft {
 	name: string;
 	color: string;
 	groupId: string | null;
+	logoId: string | null;
 }
 
-const NEW_TEAM_DRAFT: TeamDraft = { name: "", color: "#0066cc", groupId: null };
+const NEW_TEAM_DRAFT: TeamDraft = { name: "", color: "#0066cc", groupId: null, logoId: null };
 const UNGROUPED_VALUE = "__ungrouped__";
 
 /** Delete-blocked fixtures listed inline before `…and N more`. */
@@ -65,7 +68,10 @@ export function TeamsTab({
 	const dirty = Boolean(
 		draft &&
 		baseline &&
-		(draft.name !== baseline.name || draft.color !== baseline.color || draft.groupId !== baseline.groupId),
+		(draft.name !== baseline.name ||
+			draft.color !== baseline.color ||
+			draft.groupId !== baseline.groupId ||
+			draft.logoId !== baseline.logoId),
 	);
 
 	React.useEffect(() => {
@@ -115,7 +121,11 @@ export function TeamsTab({
 		if (id === selectedId && !creating) return;
 		const team = library.teams.find((entry) => entry.id === id);
 		if (!team || !confirmDiscard()) return;
-		openDraft({ name: team.name, color: team.color, groupId: team.groupId }, team.id, false);
+		openDraft(
+			{ name: team.name, color: team.color, groupId: team.groupId, logoId: team.logoId },
+			team.id,
+			false,
+		);
 	};
 
 	const startCreate = (): void => {
@@ -174,18 +184,23 @@ export function TeamsTab({
 		try {
 			setError(null);
 			const team = creating
-				? await createTeam(trimmedName, draft.color, draft.groupId)
+				? await createTeam(trimmedName, draft.color, draft.groupId, draft.logoId)
 				: selectedTeam
 					? await updateTeam(selectedTeam.id, {
 							name: trimmedName,
 							color: draft.color,
 							groupId: draft.groupId,
+							logoId: draft.logoId,
 						})
 					: undefined;
 			if (team) {
 				// Adopt the server-normalized values (trimmed/lowercased) as the
 				// new baseline.
-				openDraft({ name: team.name, color: team.color, groupId: team.groupId }, team.id, false);
+				openDraft(
+					{ name: team.name, color: team.color, groupId: team.groupId, logoId: team.logoId },
+					team.id,
+					false,
+				);
 			}
 		} catch (cause) {
 			setError(String(cause));
@@ -317,6 +332,44 @@ export function TeamsTab({
 								value={draft.color}
 								onChange={(color) => setDraft({ ...draft, color })}
 							/>
+						</div>
+						<div className="flex flex-col gap-2">
+							<Label>Team logo (optional)</Label>
+							<div className="flex items-center gap-3">
+								<TeamLogoImage
+									id={draft.logoId}
+									alt=""
+									className="border-app-secondary size-12 rounded border object-contain"
+								/>
+								<div className="flex gap-2">
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										onClick={() => {
+											void invoke<string | null>("team_logo_select").then(
+												(logoId) => {
+													if (logoId) setDraft((current) => (current ? { ...current, logoId } : current));
+												},
+												(cause: unknown) => setError(String(cause)),
+											);
+										}}
+									>
+										{draft.logoId ? "Replace logo" : "Choose logo"}
+									</Button>
+									{draft.logoId && (
+										<Button
+											type="button"
+											variant="ghost"
+											size="sm"
+											onClick={() => setDraft({ ...draft, logoId: null })}
+										>
+											Remove
+										</Button>
+									)}
+								</div>
+							</div>
+							<p className="text-app-tertiary text-xs">PNG or JPEG, up to 5 MiB and 16 megapixels.</p>
 						</div>
 						<div className="flex flex-col gap-1.5">
 							<Label htmlFor="preset-team-group">Group</Label>

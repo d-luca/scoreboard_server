@@ -85,6 +85,9 @@ fn blank_and_all_element_variants_round_trip() {
     )];
     children.push(json!({"kind": "rectangle", "id": id(4), "hidden": true, "frame": frame(), "box": box_style()}));
     children.push(json!({"kind": "separator", "id": id(5), "hidden": false, "frame": frame(), "orientation": "vertical", "color": color()}));
+    children.push(
+        json!({"kind": "logo", "id": id(6), "hidden": false, "frame": frame(), "team": "home"}),
+    );
     for input in [definition(vec![]), definition(children)] {
         let parsed = decode(&input).unwrap();
         assert_eq!(
@@ -92,6 +95,25 @@ fn blank_and_all_element_variants_round_trip() {
             parsed
         );
     }
+}
+
+#[test]
+fn each_team_logo_binding_is_unique_even_when_hidden() {
+    let mut hidden = json!({
+        "kind": "logo", "id": id(2), "hidden": true, "frame": frame(), "team": "home"
+    });
+    hidden["hidden"] = json!(true);
+    let error = rejects(
+        &definition(vec![
+            json!({"kind": "logo", "id": id(1), "hidden": false, "frame": frame(), "team": "home"}),
+            hidden,
+        ]),
+        LayoutDiagnosticCode::DuplicateBinding,
+    );
+    assert!(error
+        .diagnostics
+        .iter()
+        .any(|item| item.property == "/root/children/1/team"));
 }
 
 #[test]

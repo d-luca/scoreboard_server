@@ -41,4 +41,6 @@ export type Snapshot = {
 	 * Half prefix.
 	 */
 	hp: string;
+	hl?: string | null;
+	al?: string | null;
 };

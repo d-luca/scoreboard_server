@@ -52,7 +52,7 @@ use ts_rs::TS;
 use crate::layouts::{
     validate_root, LayoutStorageState, PublishedLayoutSelection, SavedLayoutSelection,
 };
-use crate::recording::{self, ParsedRecording, Snapshot};
+use crate::recording::{self, ParsedRecording, RecordingLogoAsset, Snapshot};
 use crate::state::{AppState, Shared};
 
 /// Base frame geometry. The scoreboard *board* is 600×80, but its −15° skew
@@ -232,6 +232,7 @@ pub struct VideoSession {
     /// watcher then maps ffmpeg's `out_time` onto the encoding band.
     stdin_closed: Arc<AtomicBool>,
     snapshots: Vec<Snapshot>,
+    logo_assets: std::collections::HashMap<String, RecordingLogoAsset>,
     pushed: u64,
     frame_bytes: usize,
     batch_frames: u32,
@@ -615,6 +616,7 @@ pub fn generate(
         cancel: Arc::new(AtomicBool::new(false)),
         stdin_closed: Arc::new(AtomicBool::new(false)),
         snapshots: parsed.snapshots,
+        logo_assets: parsed.logo_assets,
         pushed: 0,
         frame_bytes: geometry.frame_bytes,
         batch_frames: geometry.batch_frames,
@@ -658,6 +660,16 @@ pub fn generate(
         height: geometry.height,
         batch_frames: geometry.batch_frames,
     })
+}
+
+pub fn logo_asset(shared: &Shared, id: &str) -> Result<RecordingLogoAsset, String> {
+    let guard = lock_video(shared);
+    let session = guard.as_ref().ok_or("No active generation")?;
+    session
+        .logo_assets
+        .get(id)
+        .cloned()
+        .ok_or_else(|| format!("The recording does not contain team logo {id}."))
 }
 
 /// Snapshots `[start, start + count)` for the webview's next batch.

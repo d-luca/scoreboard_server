@@ -16,4 +16,8 @@ export type TeamPreset = {
 	 * deserialize as ungrouped.
 	 */
 	groupId: string | null;
+	/**
+	 * Optional immutable image asset in `app_config_dir()/team-logos`.
+	 */
+	logoId: string | null;
 };

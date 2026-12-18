@@ -10,4 +10,8 @@ export type TeamPresetPatch = {
 	 * Missing leaves the group unchanged; `null` moves the team to Ungrouped.
 	 */
 	groupId?: string | null;
+	/**
+	 * Missing leaves the logo unchanged; `null` removes it.
+	 */
+	logoId?: string | null;
 };

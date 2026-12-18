@@ -12,6 +12,7 @@ struct Validation<'a> {
     ids: HashSet<&'a str>,
     order: Vec<(&'a str, bool)>,
     bindings: HashSet<LayoutBinding>,
+    logo_bindings: HashSet<LayoutTeam>,
 }
 
 impl<'a> Validation<'a> {
@@ -271,6 +272,16 @@ impl<'a> Validation<'a> {
                 }
                 LayoutElement::Separator { color, .. } => {
                     self.color(color, id, &format!("{path}/color"));
+                }
+                LayoutElement::Logo { team, .. } => {
+                    if !self.logo_bindings.insert(*team) {
+                        self.error(
+                            LayoutDiagnosticCode::DuplicateBinding,
+                            Some(id),
+                            &format!("{path}/team"),
+                            "Each team logo may occur only once, including hidden instances.",
+                        );
+                    }
                 }
             }
         }

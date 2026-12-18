@@ -31,6 +31,8 @@ export type Settings = {
 	teamAwayName: string;
 	teamHomeColor: string;
 	teamAwayColor: string;
+	teamHomeLogoId: string | null;
+	teamAwayLogoId: string | null;
 	timerLoadouts: [number, number, number];
 	timerDirection: TimerDirection;
 	/**

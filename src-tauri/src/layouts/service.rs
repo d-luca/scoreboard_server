@@ -594,6 +594,7 @@ fn normalize_elements(elements: &mut [LayoutElement]) {
             }
             LayoutElement::Rectangle { r#box, .. } => normalize_box(r#box),
             LayoutElement::Separator { color, .. } => normalize_color(color),
+            LayoutElement::Logo { .. } => {}
         }
     }
 }
@@ -624,7 +625,8 @@ pub fn duplicate_layout_draft(
                 LayoutElement::Value { id, .. }
                 | LayoutElement::Text { id, .. }
                 | LayoutElement::Rectangle { id, .. }
-                | LayoutElement::Separator { id, .. } => id,
+                | LayoutElement::Separator { id, .. }
+                | LayoutElement::Logo { id, .. } => id,
             };
             let next = uuid::Uuid::new_v4().to_string();
             ids.insert(id.clone(), next.clone());

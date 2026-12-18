@@ -37,6 +37,8 @@ function liveState(inputs: LayoutRenderInputs): ScoreboardState {
 		teamAwayScore: inputs.awayScore,
 		teamHomeColor: inputs.homeColor,
 		teamAwayColor: inputs.awayColor,
+		teamHomeLogoId: inputs.homeLogoId ?? null,
+		teamAwayLogoId: inputs.awayLogoId ?? null,
 		eventLogo: null,
 		isTimerRunning: true,
 		timerDirection: "up",
@@ -59,6 +61,8 @@ function snapshot(inputs: LayoutRenderInputs): Snapshot {
 		as: inputs.awayScore,
 		hc: inputs.homeColor,
 		ac: inputs.awayColor,
+		hl: inputs.homeLogoId,
+		al: inputs.awayLogoId,
 	};
 }
 
@@ -121,6 +125,22 @@ describe("rendering-input adapters and value bindings", () => {
 	it("retains recorded identity, colours and prefix changes independently on each frame", () => {
 		const frames = [snapshot(sampleInputs), snapshot(alternateInputs)];
 		expect(frames.map(inputsFromSnapshot)).toEqual([sampleInputs, alternateInputs]);
+	});
+
+	it("binds home and away logo ids from live and recorded inputs", () => {
+		const inputs = { ...alternateInputs, homeLogoId: "home-asset", awayLogoId: "away-asset" };
+		expect(inputsFromLiveState(liveState(inputs))).toEqual(inputs);
+		expect(inputsFromSnapshot(snapshot(inputs))).toEqual(inputs);
+
+		const root = blank([
+			{ kind: "logo", id: fixtureId(1), hidden: false, frame: frame(64, 64), team: "home" },
+			{ kind: "logo", id: fixtureId(2), hidden: false, frame: frame(64, 64), team: "away" },
+		]);
+		expect(resolveLayoutBindings(resolveLayout(root), inputs).map(({ logoId }) => logoId)).toEqual([
+			null,
+			"home-asset",
+			"away-asset",
+		]);
 	});
 });
 

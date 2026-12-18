@@ -8,6 +8,8 @@ export type ScoreboardState = {
 	teamAwayScore: number;
 	teamHomeColor: string;
 	teamAwayColor: string;
+	teamHomeLogoId: string | null;
+	teamAwayLogoId: string | null;
 	/**
 	 * Seconds shown on the board: remaining when counting down, elapsed
 	 * when counting up.

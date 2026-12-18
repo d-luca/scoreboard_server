@@ -7,6 +7,7 @@ export function renderLayoutToCanvas(
 	ctx: CanvasRenderingContext2D,
 	frame: LayoutRenderFrame,
 	scale = 1,
+	logos: ReadonlyMap<string, HTMLImageElement> = new Map(),
 ): void {
 	const { scene } = frame;
 	if (
@@ -42,6 +43,22 @@ export function renderLayoutToCanvas(
 			fill(roundedLayoutPath(geometry.bounds, geometry.radius), background);
 			fill(layoutBorderPath(geometry), borderColor);
 			fill(roundedLayoutPath(geometry.bounds, 0), separatorColor);
+			if (node.logoId !== null) {
+				const image = logos.get(node.logoId);
+				if (!image) throw new Error(`The recording is missing team logo ${node.logoId}.`);
+				const { x, y, width, height } = geometry.bounds;
+				const imageScale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
+				const drawnWidth = image.naturalWidth * imageScale;
+				const drawnHeight = image.naturalHeight * imageScale;
+				ctx.globalAlpha = 1;
+				ctx.drawImage(
+					image,
+					x + (width - drawnWidth) / 2,
+					y + (height - drawnHeight) / 2,
+					drawnWidth,
+					drawnHeight,
+				);
+			}
 			if (!textLayout || !textColor || textColor.alpha === 0) continue;
 			ctx.font = textLayout.font;
 			ctx.textAlign = textLayout.canvasAlign;

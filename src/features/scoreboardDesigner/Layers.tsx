@@ -30,7 +30,9 @@ export function Layers({
 	const parent = parentOf(root, node.id);
 	const excluded = new Set(flatten(node).map((item) => item.id));
 	const bindings = new Set<string>(
-		flatten(root).flatMap((item) => (item.kind === "value" ? [item.binding] : [])),
+		flatten(root).flatMap((item) =>
+			item.kind === "value" ? [item.binding] : item.kind === "logo" ? [`${item.team}-logo`] : [],
+		),
 	);
 	const locked = isLocked(draft.definition, node.id);
 	const draw = (item: LayoutNode): JSX.Element => {

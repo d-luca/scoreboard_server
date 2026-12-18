@@ -19,7 +19,7 @@ import type { TeamPresetPatch } from "../../bindings/TeamPresetPatch";
 interface PresetsStore {
 	library: PresetLibrary | null;
 	refresh(): Promise<PresetLibrary>;
-	createTeam(name: string, color: string, groupId: string | null): Promise<TeamPreset>;
+	createTeam(name: string, color: string, groupId: string | null, logoId: string | null): Promise<TeamPreset>;
 	updateTeam(id: string, patch: TeamPresetPatch): Promise<TeamPreset>;
 	/** Rejects while a fixture references the team; the error names them. */
 	deleteTeam(id: string): Promise<void>;
@@ -46,7 +46,8 @@ export const usePresetsStore = create<PresetsStore>((set) => ({
 		set({ library });
 		return library;
 	},
-	createTeam: (name, color, groupId) => invoke<TeamPreset>("team_preset_create", { name, color, groupId }),
+	createTeam: (name, color, groupId, logoId) =>
+		invoke<TeamPreset>("team_preset_create", { name, color, groupId, logoId }),
 	updateTeam: (id, patch) => invoke<TeamPreset>("team_preset_update", { id, patch }),
 	deleteTeam: async (id) => {
 		await invoke("team_preset_delete", { id });

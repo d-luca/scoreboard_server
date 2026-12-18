@@ -15,6 +15,8 @@ export type LayoutRenderInputs = Readonly<{
 	awayScore: number;
 	homeColor: string;
 	awayColor: string;
+	homeLogoId?: string | null;
+	awayLogoId?: string | null;
 }>;
 
 export type ResolvedLayoutColor = Readonly<{ hex: string; alpha: number }>;
@@ -26,6 +28,7 @@ export type BoundLayoutNode = Readonly<{
 	textColor: ResolvedLayoutColor | null;
 	separatorColor: ResolvedLayoutColor | null;
 	text: string | null;
+	logoId: string | null;
 }>;
 
 export function inputsFromLiveState(state: ScoreboardState): LayoutRenderInputs {
@@ -39,6 +42,8 @@ export function inputsFromLiveState(state: ScoreboardState): LayoutRenderInputs 
 		awayScore: state.teamAwayScore,
 		homeColor: state.teamHomeColor,
 		awayColor: state.teamAwayColor,
+		...(state.teamHomeLogoId ? { homeLogoId: state.teamHomeLogoId } : {}),
+		...(state.teamAwayLogoId ? { awayLogoId: state.teamAwayLogoId } : {}),
 	};
 }
 
@@ -53,6 +58,8 @@ export function inputsFromSnapshot(snapshot: Snapshot): LayoutRenderInputs {
 		awayScore: snapshot.as,
 		homeColor: snapshot.hc,
 		awayColor: snapshot.ac,
+		...(snapshot.hl ? { homeLogoId: snapshot.hl } : {}),
+		...(snapshot.al ? { awayLogoId: snapshot.al } : {}),
 	};
 }
 
@@ -99,6 +106,12 @@ export function resolveLayoutBindings(
 					: box
 						? resolveLayoutColor(box.background, inputs)
 						: null,
+			logoId:
+				source.kind === "logo"
+					? source.team === "home"
+						? (inputs.homeLogoId ?? null)
+						: (inputs.awayLogoId ?? null)
+					: null,
 			borderColor: box ? resolveLayoutColor(box.borderColor, inputs) : null,
 			textColor: textStyle ? resolveLayoutColor(textStyle.color, inputs) : null,
 			separatorColor: source.kind === "separator" ? resolveLayoutColor(source.color, inputs) : null,

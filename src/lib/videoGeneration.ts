@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { GenerationStarted } from "../bindings/GenerationStarted";
 import type { Snapshot } from "../bindings/Snapshot";
+import type { RecordingLogoAsset } from "../bindings/RecordingLogoAsset";
 import { inputsFromSnapshot } from "./layouts/bindings";
 import { loadLayoutFonts } from "./layouts/fonts";
 import { createLayoutFrame } from "./layouts/renderFrame";
@@ -45,6 +46,18 @@ export async function runRenderLoop(started: GenerationStarted, isCancelled: () 
 
 	const batchBuffer = new Uint8Array(8 + geometry.batchFrames * geometry.frameBytes);
 	const header = new DataView(batchBuffer.buffer);
+	const logoImages = new Map<string, HTMLImageElement>();
+	const layoutHasLogos = scene?.nodes.some(({ source }) => source.kind === "logo") ?? false;
+	async function loadLogo(id: string): Promise<HTMLImageElement> {
+		const cached = logoImages.get(id);
+		if (cached) return cached;
+		const asset = await invoke<RecordingLogoAsset>("video_logo_asset", { id });
+		const image = new Image();
+		image.src = `data:${asset.mimeType};base64,${asset.data}`;
+		await image.decode();
+		logoImages.set(id, image);
+		return image;
+	}
 	for (let start = 0; start < started.totalFrames; start += geometry.batchFrames) {
 		if (isCancelled()) {
 			return;
@@ -59,7 +72,15 @@ export async function runRenderLoop(started: GenerationStarted, isCancelled: () 
 		const body = batchBuffer.subarray(8, 8 + snapshots.length * geometry.frameBytes);
 		for (const [i, snapshot] of snapshots.entries()) {
 			if (scene) {
-				renderLayoutToCanvas(ctx, createLayoutFrame(scene, inputsFromSnapshot(snapshot)), started.scale);
+				const inputs = inputsFromSnapshot(snapshot);
+				if (layoutHasLogos) {
+					await Promise.all(
+						[inputs.homeLogoId, inputs.awayLogoId]
+							.filter((id): id is string => id !== undefined && id !== null)
+							.map(loadLogo),
+					);
+				}
+				renderLayoutToCanvas(ctx, createLayoutFrame(scene, inputs), started.scale, logoImages);
 			} else {
 				renderScoreboardToCanvas(ctx, snapshot);
 			}

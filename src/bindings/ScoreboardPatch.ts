@@ -14,6 +14,8 @@ export type ScoreboardPatch = {
 	teamAwayScore?: number;
 	teamHomeColor?: string;
 	teamAwayColor?: string;
+	teamHomeLogoId?: string | null;
+	teamAwayLogoId?: string | null;
 	/**
 	 * Routed to `Action::TimerSet`, never written directly — otherwise a
 	 * patch would silently desync the running engine.

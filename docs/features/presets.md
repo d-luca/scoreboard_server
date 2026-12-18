@@ -11,8 +11,8 @@ window in [`src/entries/Presets/`](../../src/entries/Presets/), store
 ## Model
 
 - **Team preset** ([`TeamPreset`](../../src/bindings/TeamPreset.ts)) — a reusable identity:
-  `name` + `color`, optionally assigned to a **team group**. An 8-team tournament needs
-  8 teams, not 28 fixture pairs.
+  `name` + `color`, optional `logoId`, optionally assigned to a **team group**. An
+  8-team tournament needs 8 teams, not 28 fixture pairs.
 - **Team group** ([`TeamGroup`](../../src/bindings/TeamGroup.ts)) — a named organization
   category with a stable id. Teams may belong to one group or remain ungrouped; groups do
   not constrain which teams can play each other.
@@ -23,7 +23,9 @@ window in [`src/entries/Presets/`](../../src/entries/Presets/), store
   `teams`, `matches`; read in one round trip. Older libraries load with all teams
   ungrouped.
 
-A preset holds **team identity only** — no scores, half, timer, prefix, loadouts or logo.
+A preset holds **team identity only** — no scores, half, timer, prefix or loadouts.
+Logos are immutable PNG/JPEG assets stored under `app_config_dir()/team-logos`;
+replacing one creates a new id so old recordings remain self-contained.
 
 Ids are 12 random lowercase hex chars, not a counter: menu item ids are derived from them,
 and a counter reset after a corrupt-file recovery would make a stale menu item load the
@@ -48,27 +50,28 @@ team is dropped with a warning instead of appearing as a broken menu entry.
 
 ## Commands and events
 
-| Command               | Notes                                                                                        |
-| --------------------- | -------------------------------------------------------------------------------------------- |
-| `presets_get`         | Full `PresetLibrary`                                                                         |
-| `team_preset_create`  | `name`, `color`, optional `groupId`                                                          |
-| `team_preset_update`  | `id`, [`TeamPresetPatch`](../../src/bindings/TeamPresetPatch.ts)                             |
-| `team_preset_delete`  | **Fails while referenced**; the message names up to 5 fixtures, then `…and N more`           |
-| `team_group_create`   | `name`                                                                                       |
-| `team_group_update`   | `id`, [`TeamGroupPatch`](../../src/bindings/TeamGroupPatch.ts)                               |
-| `team_group_delete`   | Moves its teams to Ungrouped; teams and fixtures are preserved                               |
-| `match_preset_create` | `label`, `homeTeamId`, `awayTeamId`                                                          |
-| `match_preset_update` | `id`, [`MatchPresetPatch`](../../src/bindings/MatchPresetPatch.ts) (`label: null` clears it) |
-| `match_preset_delete` | Always allowed                                                                               |
-| `preset_load`         | Applies a fixture, returns `Settings`                                                        |
+| Command               | Notes                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| `presets_get`         | Full `PresetLibrary`                                                                          |
+| `team_preset_create`  | `name`, `color`, optional `groupId` and `logoId`                                              |
+| `team_preset_update`  | `id`, [`TeamPresetPatch`](../../src/bindings/TeamPresetPatch.ts), including nullable `logoId` |
+| `team_preset_delete`  | **Fails while referenced**; the message names up to 5 fixtures, then `…and N more`            |
+| `team_group_create`   | `name`                                                                                        |
+| `team_group_update`   | `id`, [`TeamGroupPatch`](../../src/bindings/TeamGroupPatch.ts)                                |
+| `team_group_delete`   | Moves its teams to Ungrouped; teams and fixtures are preserved                                |
+| `match_preset_create` | `label`, `homeTeamId`, `awayTeamId`                                                           |
+| `match_preset_update` | `id`, [`MatchPresetPatch`](../../src/bindings/MatchPresetPatch.ts) (`label: null` clears it)  |
+| `match_preset_delete` | Always allowed                                                                                |
+| `preset_load`         | Applies a fixture, returns `Settings`                                                         |
 
 Every change publishes `ServerEvent::Presets` → `presets:changed`, which also triggers the
 menu rebuild.
 
 ## Loading a fixture
 
-`preset_load(id)` resolves both teams and calls the ordinary `settings_set` with the four
-identity fields. That single path:
+`preset_load(id)` resolves both teams and calls the ordinary `settings_set` with their
+names, colors and logo ids. A team without a logo clears the active logo on that side.
+That single path:
 
 1. mirrors them into the live `ScoreboardState` (revision bump, `state:changed`, LAN
    update);
@@ -106,8 +109,8 @@ Presets
 Settings.
 
 - Teams: collapsible group sections with swatches; create, rename, and delete groups.
-  The team detail edits name, color (`ColorPicker`), and group. Deleting a group moves
-  its teams to Ungrouped without deleting them or changing fixtures.
+  The team detail edits name, color (`ColorPicker`), optional PNG/JPEG logo, and group.
+  Deleting a group moves its teams to Ungrouped without deleting them or changing fixtures.
 - Matches: list with both team swatches; detail edits the optional label (placeholder =
   derived name) and two team selects grouped under the same headings. Each select shows
   color swatches next to the team names, both in the dropdown and for the selected team.
@@ -135,5 +138,5 @@ The main window does not import the presets store — the menu is its only entry
 ## Out of scope (for now)
 
 "Save current scoreboard as preset", duplicate, JSON import/export, loading presets from
-`/control`, manual reordering, search, per-preset prefix / loadouts / logos. Stable ids, a
+`/control`, manual reordering, search, per-preset prefix / loadouts. Stable ids, a
 versioned file and list-returning commands leave room for these without a schema break.

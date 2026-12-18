@@ -8,10 +8,13 @@ import { LoadoutInput } from "../LoadoutInput";
 import { SectionHeading } from "../SectionHeading";
 import { Field } from "../Field";
 import { INPUT_CLASS } from "../constants";
+import { invoke } from "@tauri-apps/api/core";
+import { TeamLogoImage } from "@/components/TeamLogoImage";
 
 export function ScoreboardTab(): React.JSX.Element {
 	const settings = useSettingsStore((store) => store.settings)!;
 	const set = useSettingsStore((store) => store.set);
+	const [logoError, setLogoError] = React.useState<string | null>(null);
 
 	const commit = (patch: Parameters<typeof set>[0]): void => {
 		void set(patch).catch(() => undefined);
@@ -47,6 +50,65 @@ export function ScoreboardTab(): React.JSX.Element {
 						/>
 					</Field>
 				</div>
+				<div className="grid gap-4 sm:grid-cols-2">
+					{(
+						[
+							{ side: "home", id: settings.teamHomeLogoId, label: "Home logo" },
+							{ side: "away", id: settings.teamAwayLogoId, label: "Away logo" },
+						] as const
+					).map(({ side, id, label }) => (
+						<Field key={side} label={label}>
+							<div className="flex items-center gap-3">
+								<TeamLogoImage
+									id={id}
+									alt=""
+									className="border-app-secondary size-12 rounded border object-contain"
+								/>
+								<div className="flex gap-2">
+									<Button
+										type="button"
+										variant="outline"
+										size="sm"
+										onClick={() => {
+											setLogoError(null);
+											void invoke<string | null>("team_logo_select").then(
+												(logoId) => {
+													if (logoId) {
+														void set({ [side === "home" ? "teamHomeLogoId" : "teamAwayLogoId"]: logoId })
+															.then(() => setLogoError(null))
+															.catch((error: unknown) => setLogoError(String(error)));
+													}
+												},
+												(error: unknown) => setLogoError(String(error)),
+											);
+										}}
+									>
+										{id ? "Replace logo" : "Choose logo"}
+									</Button>
+									{id && (
+										<Button
+											type="button"
+											variant="ghost"
+											size="sm"
+											onClick={() => {
+												void set({
+													[side === "home" ? "teamHomeLogoId" : "teamAwayLogoId"]: null,
+												}).catch((error: unknown) => setLogoError(String(error)));
+											}}
+										>
+											Remove
+										</Button>
+									)}
+								</div>
+							</div>
+						</Field>
+					))}
+				</div>
+				{logoError && (
+					<p className="text-error-400 text-xs" role="alert">
+						{logoError}
+					</p>
+				)}
 				<div className="grid gap-4 sm:grid-cols-2">
 					<Field label="Home Color">
 						<ColorPicker

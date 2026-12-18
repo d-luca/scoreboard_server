@@ -43,7 +43,7 @@ pub struct LayoutRoot {
     pub children: Vec<LayoutElement>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export_to = "../../src/bindings/")]
 pub enum LayoutRootKind {
@@ -106,6 +106,12 @@ pub enum LayoutElement {
         orientation: LayoutOrientation,
         color: LayoutColor,
     },
+    Logo {
+        id: String,
+        hidden: bool,
+        frame: LayoutFrame,
+        team: LayoutTeam,
+    },
 }
 
 impl LayoutElement {
@@ -115,7 +121,8 @@ impl LayoutElement {
             | Self::Value { id, .. }
             | Self::Text { id, .. }
             | Self::Rectangle { id, .. }
-            | Self::Separator { id, .. } => id,
+            | Self::Separator { id, .. }
+            | Self::Logo { id, .. } => id,
         }
     }
 
@@ -125,7 +132,8 @@ impl LayoutElement {
             | Self::Value { frame, .. }
             | Self::Text { frame, .. }
             | Self::Rectangle { frame, .. }
-            | Self::Separator { frame, .. } => frame,
+            | Self::Separator { frame, .. }
+            | Self::Logo { frame, .. } => frame,
         }
     }
 }
@@ -231,7 +239,7 @@ pub enum LayoutColor {
     Team { team: LayoutTeam, alpha: f64 },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "kebab-case")]
 #[ts(export_to = "../../src/bindings/")]
 pub enum LayoutTeam {

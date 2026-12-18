@@ -88,13 +88,39 @@ function Shape({ path, color }: { path: string; color: ResolvedLayoutColor | nul
 	) : null;
 }
 
+function Logo({
+	id,
+	bounds,
+	sources,
+}: {
+	id: string | null;
+	bounds: LayoutPaintNode["geometry"]["bounds"];
+	sources?: ReadonlyMap<string, string>;
+}): JSX.Element | null {
+	if (!id) return null;
+	const source = sources ? sources.get(id) : `/api/team-logos/${encodeURIComponent(id)}`;
+	if (!source) return null;
+	return (
+		<image
+			href={source}
+			x={bounds.x}
+			y={bounds.y}
+			width={bounds.width}
+			height={bounds.height}
+			preserveAspectRatio="xMidYMid meet"
+		/>
+	);
+}
+
 /** A presentation-only root: editor guides, selection and viewport transforms belong outside it. */
 export function ScoreboardLayout({
 	frame,
 	label = "Scoreboard",
+	logoSources,
 }: {
 	frame: LayoutRenderFrame;
 	label?: string;
+	logoSources?: ReadonlyMap<string, string>;
 }): JSX.Element {
 	const clipId = useId();
 	const { scene } = frame;
@@ -129,6 +155,9 @@ export function ScoreboardLayout({
 								<Shape path={roundedLayoutPath(geometry.bounds, geometry.radius)} color={background} />
 								<Shape path={layoutBorderPath(geometry)} color={borderColor} />
 								<Shape path={roundedLayoutPath(geometry.bounds, 0)} color={separatorColor} />
+								{source.kind === "logo" && (
+									<Logo id={node.logoId} bounds={geometry.bounds} sources={logoSources} />
+								)}
 								{rolling ? (
 									<RollingText node={node} width={scene.width} />
 								) : textLayout && textColor ? (

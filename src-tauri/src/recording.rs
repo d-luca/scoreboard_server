@@ -12,11 +12,13 @@
 //! pretty-printed `.json` recordings (`"version": "1.0"`) so existing files
 //! still work. Its consumer is the video generator.
 
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, MutexGuard, PoisonError};
 
+use base64::Engine;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 use tokio::task::JoinHandle;
@@ -96,6 +98,22 @@ pub struct Snapshot {
     pub ac: String,
     /// Half prefix.
     pub hp: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "string | null")]
+    pub hl: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "string | null")]
+    pub al: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export_to = "../../src/bindings/")]
+pub struct RecordingLogoAsset {
+    pub id: String,
+    pub mime_type: String,
+    /// Base64 encoded image data, stored once per immutable logo id.
+    pub data: String,
 }
 
 impl Snapshot {
@@ -111,6 +129,8 @@ impl Snapshot {
             hc: state.team_home_color.clone(),
             ac: state.team_away_color.clone(),
             hp: state.half_prefix.clone(),
+            hl: state.team_home_logo_id.clone(),
+            al: state.team_away_logo_id.clone(),
         }
     }
 }
@@ -127,6 +147,7 @@ pub struct RecordingSession {
     started: tokio::time::Instant,
     snapshot_count: u64,
     writer: BufWriter<File>,
+    logo_ids: HashSet<String>,
     task: JoinHandle<()>,
 }
 
@@ -226,6 +247,7 @@ pub async fn start(shared: &Shared, output_dir: PathBuf) -> Result<RecordingStat
             started,
             snapshot_count: 0,
             writer,
+            logo_ids: HashSet::new(),
             task: spawn_tick(shared, started),
         };
         let status = session.status();
@@ -353,7 +375,12 @@ fn spawn_tick(shared: &Shared, started: tokio::time::Instant) -> JoinHandle<()> 
                     Some(session) => {
                         let t = session.snapshot_count;
                         let result =
-                            write_line(&mut session.writer, &Snapshot::from_state(&scoreboard, t));
+                            write_new_logo_assets(&shared, session, &scoreboard).and_then(|()| {
+                                write_line(
+                                    &mut session.writer,
+                                    &Snapshot::from_state(&scoreboard, t),
+                                )
+                            });
                         if result.is_ok() {
                             session.snapshot_count += 1;
                         }
@@ -376,6 +403,38 @@ fn spawn_tick(shared: &Shared, started: tokio::time::Instant) -> JoinHandle<()> 
             }
         }
     })
+}
+
+fn write_new_logo_assets(
+    shared: &AppState,
+    session: &mut RecordingSession,
+    scoreboard: &ScoreboardState,
+) -> Result<(), String> {
+    for id in [
+        scoreboard.team_home_logo_id.as_deref(),
+        scoreboard.team_away_logo_id.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if session.logo_ids.contains(id) {
+            continue;
+        }
+        let app = shared
+            .app
+            .get()
+            .ok_or_else(|| "cannot capture team logo without an app handle".to_string())?;
+        let image = crate::team_logos::read(app, id)?;
+        let asset = RecordingLogoAsset {
+            id: image.id,
+            mime_type: image.mime_type,
+            data: base64::engine::general_purpose::STANDARD.encode(image.data),
+        };
+        let line = serde_json::json!({ "logoAsset": asset });
+        write_line(&mut session.writer, &line)?;
+        session.logo_ids.insert(id.to_string());
+    }
+    Ok(())
 }
 
 fn write_line(writer: &mut BufWriter<File>, value: &impl Serialize) -> Result<(), String> {
@@ -481,6 +540,7 @@ pub struct ParsedRecording {
     pub home_name: String,
     pub away_name: String,
     pub snapshots: Vec<Snapshot>,
+    pub logo_assets: HashMap<String, RecordingLogoAsset>,
 }
 
 /// Read a recording file, auto-detecting the format: a leading JSON line
@@ -534,6 +594,7 @@ fn read_v2(raw: &str, path: &Path) -> Result<ParsedRecording, String> {
         .map_err(|error| format!("{}: invalid header line: {error}", path.display()))?;
 
     let mut snapshots = Vec::with_capacity(lines.len().saturating_sub(1));
+    let mut logo_assets = HashMap::new();
     let mut ended_at = None;
     for (index, line) in lines[1..].iter().enumerate() {
         let line_number = index + 2; // 1-based, after the header
@@ -547,6 +608,50 @@ fn read_v2(raw: &str, path: &Path) -> Result<ParsedRecording, String> {
                     )
                 })?;
                 snapshots.push(snapshot);
+            }
+            Ok(value) if value.get("logoAsset").is_some() => {
+                let asset: RecordingLogoAsset = serde_json::from_value(value["logoAsset"].clone())
+                    .map_err(|error| {
+                        format!(
+                            "{}: invalid team logo on line {line_number}: {error}",
+                            path.display()
+                        )
+                    })?;
+                crate::team_logos::validate_id(&asset.id).map_err(|error| {
+                    format!(
+                        "{}: invalid team logo on line {line_number}: {error}",
+                        path.display()
+                    )
+                })?;
+                let max_encoded_len = crate::team_logos::MAX_LOGO_BYTES.div_ceil(3) * 4;
+                if asset.data.len() > max_encoded_len {
+                    return Err(format!(
+                        "{}: team logo on line {line_number} exceeds the size limit",
+                        path.display()
+                    ));
+                }
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(&asset.data)
+                    .map_err(|error| {
+                        format!(
+                            "{}: invalid team logo data on line {line_number}: {error}",
+                            path.display()
+                        )
+                    })?;
+                crate::team_logos::validate_asset_bytes(&bytes, &asset.mime_type).map_err(
+                    |error| {
+                        format!(
+                            "{}: invalid team logo on line {line_number}: {error}",
+                            path.display()
+                        )
+                    },
+                )?;
+                if logo_assets.insert(asset.id.clone(), asset).is_some() {
+                    return Err(format!(
+                        "{}: duplicate team logo on line {line_number}",
+                        path.display()
+                    ));
+                }
             }
             Ok(value) if value.get("endedAt").is_some() => {
                 ended_at = value
@@ -577,6 +682,20 @@ fn read_v2(raw: &str, path: &Path) -> Result<ParsedRecording, String> {
         }
     }
 
+    for snapshot in &snapshots {
+        for id in [snapshot.hl.as_deref(), snapshot.al.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            if !logo_assets.contains_key(id) {
+                return Err(format!(
+                    "{}: snapshot references missing team logo {id}",
+                    path.display()
+                ));
+            }
+        }
+    }
+
     Ok(ParsedRecording {
         recording_id: header.recording_id.unwrap_or_default(),
         started_at: header.started_at.unwrap_or_default(),
@@ -584,6 +703,7 @@ fn read_v2(raw: &str, path: &Path) -> Result<ParsedRecording, String> {
         home_name: header.home_name.unwrap_or_else(|| "HOME".into()),
         away_name: header.away_name.unwrap_or_else(|| "AWAY".into()),
         snapshots,
+        logo_assets,
     })
 }
 
@@ -658,6 +778,8 @@ fn read_v1(raw: &str, path: &Path) -> Result<ParsedRecording, String> {
             hc: or_default(snapshot.team_home_color, "#00ff00"),
             ac: or_default(snapshot.team_away_color, "#ff0000"),
             hp: or_default(snapshot.half_prefix, "PERIODO"),
+            hl: None,
+            al: None,
         })
         .collect();
 
@@ -668,6 +790,7 @@ fn read_v1(raw: &str, path: &Path) -> Result<ParsedRecording, String> {
         home_name: legacy.metadata.home_name.unwrap_or_else(|| "HOME".into()),
         away_name: legacy.metadata.away_name.unwrap_or_else(|| "AWAY".into()),
         snapshots,
+        logo_assets: HashMap::new(),
     })
 }
 
@@ -855,6 +978,43 @@ mod tests {
         assert_eq!(parsed.snapshots.len(), 2);
         assert_eq!(parsed.snapshots[0].t, 0);
         assert_eq!(parsed.snapshots[1].t, 1);
+        assert!(parsed.logo_assets.is_empty());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn v2_recording_preserves_each_logo_asset_once_and_resolves_snapshot_refs() {
+        let dir = temp_dir("logos");
+        let path = dir.join("logos.sbrec");
+        let id = uuid::Uuid::new_v4().to_string();
+        let mut image = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            1,
+            1,
+            image::Rgba([0, 0, 255, 255]),
+        ))
+        .write_to(&mut image, image::ImageFormat::Png)
+        .unwrap();
+        let data = base64::engine::general_purpose::STANDARD.encode(image.into_inner());
+        let lines = [
+            serde_json::json!({"version": 2, "recordingId": "id", "startedAt": "now", "homeName": "H", "awayName": "A"}),
+            serde_json::json!({"logoAsset": {"id": id, "mimeType": "image/png", "data": data}}),
+            serde_json::json!({"t": 0, "hs": 0, "as": 0, "tm": 0, "hf": 1, "hn": "H", "an": "A", "hc": "#00ff00", "ac": "#ff0000", "hp": "P", "hl": id}),
+            serde_json::json!({"t": 1, "hs": 0, "as": 0, "tm": 0, "hf": 1, "hn": "H", "an": "A", "hc": "#00ff00", "ac": "#ff0000", "hp": "P", "hl": id}),
+        ];
+        let contents = lines
+            .iter()
+            .map(serde_json::Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(&path, contents).unwrap();
+
+        let parsed = read_recording(&path).unwrap();
+        assert_eq!(parsed.snapshots.len(), 2);
+        assert_eq!(parsed.snapshots[0].hl.as_deref(), Some(id.as_str()));
+        assert_eq!(parsed.logo_assets.len(), 1);
+        assert_eq!(parsed.logo_assets[&id].mime_type, "image/png");
+        assert_eq!(parsed.logo_assets[&id].data, data);
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -945,12 +1105,15 @@ mod tests {
                 hc: "#00ff00".into(),
                 ac: "#ff0000".into(),
                 hp: "PERIODO".into(),
+                hl: None,
+                al: None,
             }
         );
         // Electron's `||` fallback: empty name becomes the default.
         assert_eq!(parsed.snapshots[1].hn, "HOME");
         assert_eq!(parsed.snapshots[1].hp, "TEMPO");
         assert_eq!(parsed.snapshots[1].aw, 3);
+        assert!(parsed.logo_assets.is_empty());
         std::fs::remove_dir_all(&dir).ok();
     }
 

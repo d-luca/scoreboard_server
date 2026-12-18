@@ -1,13 +1,48 @@
 //! REST handlers (see docs/protocol.md).
 
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
-use axum::response::IntoResponse;
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Serialize;
 
 use super::auth;
 use crate::state::{Action, ScoreboardPatch, ScoreboardState, Shared};
+
+/// `GET /api/team-logos/{id}` — immutable image bytes for a public scoreboard.
+pub async fn get_team_logo(
+    State(shared): State<Shared>,
+    Path(id): Path<String>,
+) -> impl IntoResponse {
+    let Some(app) = shared.app.get() else {
+        return (StatusCode::NOT_FOUND, "team logo unavailable").into_response();
+    };
+    match crate::team_logos::read(app, &id) {
+        Ok(asset) => immutable_team_logo(
+            (
+                StatusCode::OK,
+                [(header::CONTENT_TYPE, asset.mime_type)],
+                asset.data,
+            )
+                .into_response(),
+        ),
+        Err(error) if error == "invalid team logo id" || error.contains("was not found") => {
+            (StatusCode::NOT_FOUND, "team logo not found").into_response()
+        }
+        Err(error) => {
+            tracing::warn!(?error, "failed to serve team logo");
+            (StatusCode::INTERNAL_SERVER_ERROR, "team logo unavailable").into_response()
+        }
+    }
+}
+
+fn immutable_team_logo(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("public, max-age=31536000, immutable"),
+    );
+    response
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,7 +94,7 @@ pub async fn post_patch(
     };
     match serde_json::from_slice::<ScoreboardPatch>(&body) {
         Ok(patch) => match shared
-            .dispatch_authorized(authorization, Action::Patch(patch))
+            .dispatch_authorized(authorization, Action::Patch(Box::new(patch)))
             .await
         {
             Ok(Some(state)) => {

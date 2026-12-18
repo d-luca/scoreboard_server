@@ -51,6 +51,8 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 # Recording: recording ids and ISO-8601 header/trailer stamps.
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"

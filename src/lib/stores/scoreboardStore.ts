@@ -27,6 +27,8 @@ const initialState: ScoreboardState = {
 	teamAwayScore: 0,
 	teamHomeColor: "#00ff00",
 	teamAwayColor: "#ff0000",
+	teamHomeLogoId: null,
+	teamAwayLogoId: null,
 	timer: 0,
 	half: 1,
 	halfPrefix: "PERIODO",

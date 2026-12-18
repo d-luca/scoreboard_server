@@ -8,6 +8,7 @@ import type { LayoutFrame } from "./LayoutFrame";
 import type { LayoutInsets } from "./LayoutInsets";
 import type { LayoutMode } from "./LayoutMode";
 import type { LayoutOrientation } from "./LayoutOrientation";
+import type { LayoutTeam } from "./LayoutTeam";
 import type { LayoutTextStyle } from "./LayoutTextStyle";
 
 export type LayoutElement =
@@ -51,4 +52,5 @@ export type LayoutElement =
 			frame: LayoutFrame;
 			orientation: LayoutOrientation;
 			color: LayoutColor;
-	  };
+	  }
+	| { kind: "logo"; id: string; hidden: boolean; frame: LayoutFrame; team: LayoutTeam };

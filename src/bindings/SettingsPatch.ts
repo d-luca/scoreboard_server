@@ -27,6 +27,11 @@ export type SettingsPatch = {
 	teamAwayName?: string;
 	teamHomeColor?: string;
 	teamAwayColor?: string;
+	/**
+	 * Nullable vs absent: `None` leaves it unchanged; `Some(None)` removes it.
+	 */
+	teamHomeLogoId?: string | null;
+	teamAwayLogoId?: string | null;
 	timerLoadouts?: [number, number, number];
 	timerDirection?: TimerDirection;
 	scoreAnimationEnabled?: boolean;

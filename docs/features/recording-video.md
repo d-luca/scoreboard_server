@@ -21,20 +21,24 @@ Line-delimited JSON: a header line, one snapshot per line, and a trailer on stop
 
 ```
 {"version":2,"recordingId":"<uuid>","startedAt":"2026-08-14T12:30:45Z","homeName":"HOME","awayName":"AWAY"}
-{"t":0,"hs":0,"as":0,"tm":900,"hf":1,"hn":"HOME","an":"AWAY","hc":"#00ff00","ac":"#ff0000","hp":"PERIODO"}
+{"logoAsset":{"id":"<uuid>","mimeType":"image/png","data":"<base64, once per id>"}}
+{"t":0,"hs":0,"as":0,"tm":900,"hf":1,"hn":"HOME","an":"AWAY","hc":"#00ff00","ac":"#ff0000","hp":"PERIODO","hl":"<uuid>"}
 {"t":1,"hs":0,"as":0,"tm":899,"hf":1,...}
 {"endedAt":"2026-08-14T14:05:12Z","totalSnapshots":5427}
 ```
 
 - Append-only through a `BufWriter`, flushed every second: crash-safe (at most the last
-  second is lost), constant memory, streamable.
+  second is lost) and streamable. Each active logo's immutable bytes are added once
+  before the first snapshot that references the id.
 - A **missing trailer** means the recording was interrupted; the reader tolerates it and
   counts lines. On app exit (`RunEvent::ExitRequested`) an active recording is flushed and
   gets its trailer.
 - Snapshot fields ([`Snapshot`](../../src/bindings/Snapshot.ts)): `t` relative seconds
   from 0, `hs`/`as` scores, `tm` timer, `hf` half, `hn`/`an` names, `hc`/`ac` colors,
-  `hp` half prefix. Identity repeats on every line (~120 B/s, ~650 KB per 90 min) so each
-  line renders on its own.
+  `hp` half prefix, and optional `hl`/`al` home/away logo ids. Identity repeats on every
+  snapshot so each line renders on its own. Each referenced PNG/JPEG is stored in one
+  `logoAsset` line, not repeated in snapshots. Older recordings without logo ids remain
+  valid and render empty logo frames.
 - **Legacy import**: pretty-printed `.json` recordings from the old Electron app
   (`"version": "1.0"`) are still readable.
 
@@ -91,11 +95,11 @@ the component and the renderer import the constants from
 (`document.fonts.load` / `ready`) before the first frame.
 
 Custom selections use the shared layout resolver, recorded-snapshot bindings and
-Canvas2D renderer. The exact selected saved revision is copied into the Rust job and
-returned in `GenerationStarted`; later Save, Delete or live Apply cannot change it.
-Recorded names, team colours and period prefix are used for each frame. Scores remain
-static between snapshots. Existing Classic exports retain their original canvas path
-and geometry.
+Canvas2D renderer. Logo elements use the self-contained assets embedded in the recording.
+The exact selected saved revision is copied into the Rust job and returned in
+`GenerationStarted`; later Save, Delete or live Apply cannot change it. Recorded names,
+team colours and period prefix are used for each frame. Scores remain static between
+snapshots. Existing Classic exports retain their original canvas path and geometry.
 
 **Frame size.** Classic retains its existing 622 × 80 base frame and even rounding.
 Custom layouts scale uniformly from their root dimensions; output dimensions are

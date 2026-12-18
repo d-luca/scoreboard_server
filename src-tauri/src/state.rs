@@ -162,6 +162,8 @@ pub struct ScoreboardState {
     pub team_away_score: u32,
     pub team_home_color: String,
     pub team_away_color: String,
+    pub team_home_logo_id: Option<String>,
+    pub team_away_logo_id: Option<String>,
     /// Seconds shown on the board: remaining when counting down, elapsed
     /// when counting up.
     pub timer: u32,
@@ -191,6 +193,8 @@ impl Default for ScoreboardState {
             team_away_score: 0,
             team_home_color: "#00ff00".into(),
             team_away_color: "#ff0000".into(),
+            team_home_logo_id: None,
+            team_away_logo_id: None,
             timer: 0,
             half: 1,
             half_prefix: "PERIODO".into(),
@@ -226,6 +230,12 @@ pub struct ScoreboardPatch {
     pub team_home_color: Option<String>,
     #[ts(optional)]
     pub team_away_color: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_nullable_logo_id")]
+    #[ts(optional, type = "string | null")]
+    pub team_home_logo_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_nullable_logo_id")]
+    #[ts(optional, type = "string | null")]
+    pub team_away_logo_id: Option<Option<String>>,
     /// Routed to `Action::TimerSet`, never written directly — otherwise a
     /// patch would silently desync the running engine.
     #[ts(optional)]
@@ -244,6 +254,13 @@ pub struct ScoreboardPatch {
     pub timer_loadout3: Option<u32>,
 }
 
+fn deserialize_nullable_logo_id<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer).map(Some)
+}
+
 /// One enum drives local commands, hotkeys and WS commands. Adding a feature
 /// means adding a variant, and the compiler finds every place that must
 /// handle it.
@@ -251,7 +268,7 @@ pub struct ScoreboardPatch {
 #[serde(tag = "action", content = "data", rename_all = "kebab-case")]
 #[ts(export_to = "../../src/bindings/")]
 pub enum Action {
-    Patch(ScoreboardPatch),
+    Patch(Box<ScoreboardPatch>),
     ScoreHomeInc,
     ScoreHomeDec,
     ScoreAwayInc,
@@ -801,6 +818,8 @@ impl AppState {
                 || patch.team_away_name.is_some()
                 || patch.team_home_color.is_some()
                 || patch.team_away_color.is_some()
+                || patch.team_home_logo_id.is_some()
+                || patch.team_away_logo_id.is_some()
                 || patch.half_prefix.is_some()
                 || patch.timer_loadouts.is_some();
             settings::apply_patch(&mut settings, patch).map_err(DomainError::Validation)?;
@@ -883,10 +902,11 @@ impl AppState {
         name: &str,
         color: &str,
         group_id: Option<&str>,
+        logo_id: Option<&str>,
     ) -> Result<TeamPreset, DomainError> {
         let (team, library) = {
             let mut presets = self.presets.write().await;
-            let team = presets::create_team(&mut presets, name, color, group_id)?;
+            let team = presets::create_team(&mut presets, name, color, group_id, logo_id)?;
             (team, presets.clone())
         };
         self.after_presets_mutation(library);
@@ -1014,6 +1034,8 @@ impl AppState {
             team_home_color: Some(home.color),
             team_away_name: Some(away.name),
             team_away_color: Some(away.color),
+            team_home_logo_id: Some(home.logo_id),
+            team_away_logo_id: Some(away.logo_id),
             ..Default::default()
         })
         .await
@@ -1134,6 +1156,8 @@ impl AppState {
                     || patch.team_away_name.is_some()
                     || patch.team_home_color.is_some()
                     || patch.team_away_color.is_some()
+                    || patch.team_home_logo_id.is_some()
+                    || patch.team_away_logo_id.is_some()
                     || patch.half_prefix.is_some()
                     || patch.timer_loadout1.is_some()
                     || patch.timer_loadout2.is_some()
@@ -1161,7 +1185,7 @@ impl AppState {
                     sb.half = sb.half.max(2).saturating_sub(1).max(1);
                 }
                 Action::Patch(p) => {
-                    let mut p = p;
+                    let mut p = *p;
                     // `timer` in a patch is routed to `TimerSet`, never written
                     // directly — make the Electron desync bug structural.
                     let timer = p.timer.take();
@@ -1349,6 +1373,18 @@ fn apply_patch(sb: &mut ScoreboardState, p: ScoreboardPatch) -> Result<(), Domai
     if let Some(color) = p.team_away_color {
         sb.team_away_color = validate_color(&color)?;
     }
+    if let Some(logo_id) = p.team_home_logo_id {
+        if let Some(id) = logo_id.as_deref() {
+            crate::team_logos::validate_id(id).map_err(DomainError::Validation)?;
+        }
+        sb.team_home_logo_id = logo_id;
+    }
+    if let Some(logo_id) = p.team_away_logo_id {
+        if let Some(id) = logo_id.as_deref() {
+            crate::team_logos::validate_id(id).map_err(DomainError::Validation)?;
+        }
+        sb.team_away_logo_id = logo_id;
+    }
     if let Some(half) = p.half {
         sb.half = half.max(1);
     }
@@ -1400,10 +1436,10 @@ mod tests {
         assert_eq!(state.current().await.team_away_score, 0);
 
         state
-            .dispatch(Action::Patch(ScoreboardPatch {
+            .dispatch(Action::Patch(Box::new(ScoreboardPatch {
                 team_away_score: Some(u32::MAX),
                 ..Default::default()
-            }))
+            })))
             .await
             .unwrap();
         state.dispatch(Action::ScoreAwayInc).await.unwrap();
@@ -1424,13 +1460,14 @@ mod tests {
     async fn reset_preserves_team_identity() {
         let state = AppState::new();
         state
-            .dispatch(Action::Patch(ScoreboardPatch {
+            .dispatch(Action::Patch(Box::new(ScoreboardPatch {
                 team_home_name: Some("LIONS".into()),
                 team_away_color: Some("#0000FF".into()),
+                team_home_logo_id: Some(Some("00000000-0000-4000-8000-000000000001".into())),
                 half_prefix: Some("TEMPO".into()),
                 timer_loadout1: Some(600),
                 ..Default::default()
-            }))
+            })))
             .await
             .unwrap();
         state.dispatch(Action::ScoreHomeInc).await.unwrap();
@@ -1450,6 +1487,10 @@ mod tests {
         // Identity preserved.
         assert_eq!(sb.team_home_name, "LIONS");
         assert_eq!(sb.team_away_color, "#0000ff"); // normalized to lowercase
+        assert_eq!(
+            sb.team_home_logo_id.as_deref(),
+            Some("00000000-0000-4000-8000-000000000001")
+        );
         assert_eq!(sb.half_prefix, "TEMPO");
         assert_eq!(sb.timer_loadout1, 600);
     }
@@ -1458,10 +1499,10 @@ mod tests {
     async fn patch_trims_and_truncates_names() {
         let state = AppState::new();
         state
-            .dispatch(Action::Patch(ScoreboardPatch {
+            .dispatch(Action::Patch(Box::new(ScoreboardPatch {
                 team_home_name: Some(format!("  {}  ", "X".repeat(50))),
                 ..Default::default()
-            }))
+            })))
             .await
             .unwrap();
         assert_eq!(state.current().await.team_home_name.len(), MAX_NAME_LEN);
@@ -1471,10 +1512,10 @@ mod tests {
     async fn patch_rejects_empty_name() {
         let state = AppState::new();
         let err = state
-            .dispatch(Action::Patch(ScoreboardPatch {
+            .dispatch(Action::Patch(Box::new(ScoreboardPatch {
                 team_home_name: Some("   ".into()),
                 ..Default::default()
-            }))
+            })))
             .await
             .unwrap_err();
         assert!(matches!(err, DomainError::Validation(_)));
@@ -1486,10 +1527,10 @@ mod tests {
         let state = AppState::new();
         for bad in ["00ff00", "#00ff0", "#00ff000", "#gggggg", ""] {
             let err = state
-                .dispatch(Action::Patch(ScoreboardPatch {
+                .dispatch(Action::Patch(Box::new(ScoreboardPatch {
                     team_home_color: Some(bad.into()),
                     ..Default::default()
-                }))
+                })))
                 .await
                 .unwrap_err();
             assert!(matches!(err, DomainError::Validation(_)), "input {bad:?}");
@@ -1501,11 +1542,11 @@ mod tests {
         let state = AppState::new();
         let before = state.current().await;
         let result = state
-            .dispatch(Action::Patch(ScoreboardPatch {
+            .dispatch(Action::Patch(Box::new(ScoreboardPatch {
                 team_home_name: Some("LIONS".into()),
                 team_home_color: Some("not-a-color".into()),
                 ..Default::default()
-            }))
+            })))
             .await;
 
         assert!(matches!(result, Err(DomainError::Validation(_))));
@@ -1528,11 +1569,11 @@ mod tests {
     async fn patch_clamps_half_and_loadouts() {
         let state = AppState::new();
         state
-            .dispatch(Action::Patch(ScoreboardPatch {
+            .dispatch(Action::Patch(Box::new(ScoreboardPatch {
                 half: Some(0),
                 timer_loadout2: Some(u32::MAX),
                 ..Default::default()
-            }))
+            })))
             .await
             .unwrap();
         let sb = state.current().await;
@@ -1544,10 +1585,10 @@ mod tests {
     async fn patch_timer_routes_through_engine() {
         let state = AppState::new();
         state
-            .dispatch(Action::Patch(ScoreboardPatch {
+            .dispatch(Action::Patch(Box::new(ScoreboardPatch {
                 timer: Some(42),
                 ..Default::default()
-            }))
+            })))
             .await
             .unwrap();
         assert_eq!(state.current().await.timer, 42);

@@ -6,6 +6,7 @@ import type { LayoutDiagnostic } from "../../bindings/LayoutDiagnostic";
 import { loadLayoutFonts } from "../../lib/layouts/fonts";
 import { resolveLayout, type ResolvedLayoutScene } from "../../lib/layouts/resolveLayout";
 import { createLayoutFrame } from "../../lib/layouts/renderFrame";
+import { teamLogoSource } from "../../lib/teamLogos";
 import { layoutErrorMessage } from "../../lib/stores/layoutsStore";
 import { findNode, isLocked, parentOf, type Draft, type DraftAction } from "./draft";
 import {
@@ -53,8 +54,36 @@ function ReadyPreview({
 	diagnostics(value: readonly LayoutDiagnostic[]): void;
 }): JSX.Element {
 	const frame = useMemo(() => createLayoutFrame(scene, inputs), [scene, inputs]);
+	const logoIds = useMemo(
+		() => [...new Set(frame.nodes.flatMap((node) => (node.logoId ? [node.logoId] : [])))].sort(),
+		[frame],
+	);
+	const logoKey = logoIds.join("|");
+	const [logoSources, setLogoSources] = useState<ReadonlyMap<string, string>>(new Map());
+	useEffect(() => {
+		let active = true;
+		const ids = logoKey ? logoKey.split("|") : [];
+		void Promise.all(
+			ids.map(async (id) => {
+				try {
+					return [id, await teamLogoSource(id)] as const;
+				} catch (error) {
+					console.error(`Could not load preview team logo ${id}.`, error);
+					return null;
+				}
+			}),
+		).then((entries) => {
+			if (active)
+				setLogoSources(
+					new Map(entries.filter((entry): entry is readonly [string, string] => entry !== null)),
+				);
+		});
+		return () => {
+			active = false;
+		};
+	}, [logoKey]);
 	useEffect(() => diagnostics(frame.diagnostics), [frame, diagnostics]);
-	return <ScoreboardLayout frame={frame} />;
+	return <ScoreboardLayout frame={frame} logoSources={logoSources} />;
 }
 
 function CustomPreview({

@@ -65,6 +65,8 @@ pub struct Settings {
     pub team_away_name: String,
     pub team_home_color: String,
     pub team_away_color: String,
+    pub team_home_logo_id: Option<String>,
+    pub team_away_logo_id: Option<String>,
     pub timer_loadouts: [u32; 3],
     pub timer_direction: TimerDirection,
     /// [NEW] Odometer-style score roll on the board; `false` switches the
@@ -93,6 +95,8 @@ impl Default for Settings {
             team_away_name: scoreboard.team_away_name,
             team_home_color: scoreboard.team_home_color,
             team_away_color: scoreboard.team_away_color,
+            team_home_logo_id: scoreboard.team_home_logo_id,
+            team_away_logo_id: scoreboard.team_away_logo_id,
             timer_loadouts: [
                 scoreboard.timer_loadout1,
                 scoreboard.timer_loadout2,
@@ -138,6 +142,13 @@ pub struct SettingsPatch {
     pub team_home_color: Option<String>,
     #[ts(optional)]
     pub team_away_color: Option<String>,
+    /// Nullable vs absent: `None` leaves it unchanged; `Some(None)` removes it.
+    #[serde(default, deserialize_with = "deserialize_nullable_team_logo")]
+    #[ts(optional, type = "string | null")]
+    pub team_home_logo_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "deserialize_nullable_team_logo")]
+    #[ts(optional, type = "string | null")]
+    pub team_away_logo_id: Option<Option<String>>,
     #[ts(optional)]
     pub timer_loadouts: Option<[u32; 3]>,
     #[ts(optional)]
@@ -147,6 +158,15 @@ pub struct SettingsPatch {
     /// Replaces the whole override map; `{}` restores every default.
     #[ts(optional)]
     pub hotkeys: Option<BTreeMap<String, HotkeyBinding>>,
+}
+
+fn deserialize_nullable_team_logo<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer).map(Some)
 }
 
 /// `app_config_dir()/settings.json`.
@@ -249,6 +269,18 @@ pub fn apply_patch(settings: &mut Settings, patch: SettingsPatch) -> Result<(), 
     if let Some(color) = patch.team_away_color {
         settings.team_away_color = validate_color(&color)?;
     }
+    if let Some(logo_id) = patch.team_home_logo_id {
+        if let Some(id) = logo_id.as_deref() {
+            crate::team_logos::validate_id(id).map_err(|error| error.to_string())?;
+        }
+        settings.team_home_logo_id = logo_id;
+    }
+    if let Some(logo_id) = patch.team_away_logo_id {
+        if let Some(id) = logo_id.as_deref() {
+            crate::team_logos::validate_id(id).map_err(|error| error.to_string())?;
+        }
+        settings.team_away_logo_id = logo_id;
+    }
     if let Some(loadouts) = patch.timer_loadouts {
         settings.timer_loadouts =
             loadouts.map(|loadout| loadout.min(crate::state::MAX_LOADOUT_SECS));
@@ -290,6 +322,8 @@ pub fn seed_scoreboard(settings: &Settings) -> ScoreboardState {
         } else {
             settings.team_away_color.clone()
         },
+        team_home_logo_id: settings.team_home_logo_id.clone(),
+        team_away_logo_id: settings.team_away_logo_id.clone(),
         half_prefix: if settings.half_prefix.is_empty() {
             default.half_prefix
         } else {
@@ -311,6 +345,8 @@ pub fn apply_to_scoreboard(settings: &Settings, sb: &mut ScoreboardState) {
     sb.team_away_name = settings.team_away_name.clone();
     sb.team_home_color = settings.team_home_color.clone();
     sb.team_away_color = settings.team_away_color.clone();
+    sb.team_home_logo_id = settings.team_home_logo_id.clone();
+    sb.team_away_logo_id = settings.team_away_logo_id.clone();
     sb.half_prefix = settings.half_prefix.clone();
     sb.timer_loadout1 = settings.timer_loadouts[0];
     sb.timer_loadout2 = settings.timer_loadouts[1];
@@ -327,6 +363,8 @@ pub fn sync_from_scoreboard(settings: &mut Settings, sb: &ScoreboardState) {
     settings.team_away_name = sb.team_away_name.clone();
     settings.team_home_color = sb.team_home_color.clone();
     settings.team_away_color = sb.team_away_color.clone();
+    settings.team_home_logo_id = sb.team_home_logo_id.clone();
+    settings.team_away_logo_id = sb.team_away_logo_id.clone();
     settings.half_prefix = sb.half_prefix.clone();
     settings.timer_loadouts = [sb.timer_loadout1, sb.timer_loadout2, sb.timer_loadout3];
     settings.timer_direction = sb.timer_direction;
@@ -389,12 +427,17 @@ mod tests {
                 timer_loadouts: Some([1, 2, u32::MAX]),
                 require_control_token: Some(false),
                 buzzer_track_path: Some(Some("/tmp/buzzer.wav".into())),
+                team_home_logo_id: Some(Some("00000000-0000-4000-8000-000000000001".into())),
                 ..Default::default()
             },
         )
         .unwrap();
         assert_eq!(settings.team_home_name, "LIONS");
         assert_eq!(settings.team_away_color, "#ff0000");
+        assert_eq!(
+            settings.team_home_logo_id.as_deref(),
+            Some("00000000-0000-4000-8000-000000000001")
+        );
         assert_eq!(settings.timer_loadouts[2], crate::state::MAX_LOADOUT_SECS);
         assert!(!settings.require_control_token);
         assert_eq!(
@@ -412,6 +455,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(settings.buzzer_track_path, None);
+
+        apply_patch(
+            &mut settings,
+            SettingsPatch {
+                team_home_logo_id: Some(None),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(settings.team_home_logo_id, None);
+        assert!(apply_patch(
+            &mut settings,
+            SettingsPatch {
+                team_home_logo_id: Some(Some("../bad".into())),
+                ..Default::default()
+            },
+        )
+        .is_err());
 
         let err = apply_patch(
             &mut settings,
@@ -544,5 +605,13 @@ mod tests {
         assert_eq!(settings.team_home_name, "LIONS");
         assert_eq!(settings.half_prefix, "TEMPO");
         assert_eq!(settings.timer_loadouts, [900, 999, 1200]);
+    }
+
+    #[test]
+    fn logo_patch_distinguishes_omitted_from_null() {
+        let omitted: SettingsPatch = serde_json::from_str("{}").unwrap();
+        let cleared: SettingsPatch = serde_json::from_str(r#"{"teamHomeLogoId":null}"#).unwrap();
+        assert_eq!(omitted.team_home_logo_id, None);
+        assert_eq!(cleared.team_home_logo_id, Some(None));
     }
 }

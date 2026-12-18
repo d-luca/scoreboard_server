@@ -19,7 +19,8 @@ import {
 } from "../../lib/layouts/templates";
 
 export type LayoutNode = LayoutRoot | LayoutElement;
-export type AddKind = LayoutBinding | "container" | "text" | "rectangle" | "separator";
+export type AddKind =
+	LayoutBinding | "container" | "text" | "rectangle" | "separator" | "home-logo" | "away-logo";
 export const elementChoices: readonly AddKind[] = [
 	"container",
 	"timer",
@@ -29,6 +30,8 @@ export const elementChoices: readonly AddKind[] = [
 	"home-score",
 	"away-name",
 	"away-score",
+	"home-logo",
+	"away-logo",
 	"text",
 	"rectangle",
 	"separator",
@@ -70,7 +73,9 @@ export function parentOf(
 function layerLabel(node: LayoutNode): string {
 	return node.kind === "root"
 		? "Rendering area"
-		: displayName(node.kind === "value" ? node.binding : node.kind);
+		: displayName(
+				node.kind === "value" ? node.binding : node.kind === "logo" ? `${node.team}-logo` : node.kind,
+			);
 }
 
 /** Templates contain deterministic placeholder ids; only freshly instantiated trees become drafts. */
@@ -166,6 +171,7 @@ export function validateDraft(definition: LayoutDefinition): void {
 		throw new Error("A layout can contain at most 256 nodes, including the rendering area.");
 	const ids = new Set<string>();
 	const bindings = new Set<LayoutBinding>();
+	const logos = new Set<string>();
 	function visit(node: LayoutNode, depth: number, parentMode: LayoutMode): void {
 		if (depth > 16) throw new Error("The tree can be at most 16 levels deep, including the rendering area.");
 		if (ids.has(node.id)) throw new Error("Element ids must be unique.");
@@ -197,6 +203,10 @@ export function validateDraft(definition: LayoutDefinition): void {
 			bindings.add(node.binding);
 			if (node.animation !== "none" && node.binding !== "home-score" && node.binding !== "away-score")
 				throw new Error("Only scores support Rolling.");
+		}
+		if (node.kind === "logo") {
+			if (logos.has(node.team)) throw new Error(`${displayName(`${node.team}-logo`)} is already present.`);
+			logos.add(node.team);
 		}
 		if (node.kind === "text" && (Array.from(node.text).length > 2048 || node.text.includes("\r")))
 			throw new Error("Static text permits at most 2048 characters; use LF line breaks.");
@@ -308,6 +318,16 @@ function createElement(kind: AddKind): LayoutElement {
 				frame: frame(100, 2),
 				orientation: "horizontal",
 				color: { kind: "literal", hex: "#FFFFFF", alpha: 1 },
+			};
+			break;
+		case "home-logo":
+		case "away-logo":
+			node = {
+				kind: "logo",
+				id: "",
+				hidden: false,
+				frame: frame(64, 64),
+				team: kind === "home-logo" ? "home" : "away",
 			};
 			break;
 		case "text":
