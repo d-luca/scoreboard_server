@@ -173,7 +173,17 @@
 	color: white;
 }
 .designer-layer button:not(:first-child) {
-	font-size: 10px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+.designer-layer button:not(:first-child) svg {
+	width: 14px;
+	height: 14px;
+}
+.designer-layer button:disabled {
+	opacity: 0.35;
+	cursor: not-allowed;
 }
 .designer-workspace {
 	position: relative;
