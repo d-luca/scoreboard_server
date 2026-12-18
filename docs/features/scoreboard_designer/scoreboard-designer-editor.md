@@ -227,6 +227,11 @@ decimal fields by 0.1. Typing a valid number or using a stepper updates the draf
 or sample preview immediately. Text edits still commit on Enter or blur.
 Escape clears uncommitted input and restores the last valid value; use Undo to
 reverse committed draft edits.
+
+Click the square next to a hex color field to open the native color picker,
+or type a `#RRGGBB` value directly. The picker is available for literal
+property colors and sample team colors. Property opacity is edited separately;
+colors linked to Home or Away continue to follow the selected team.
 Invalid/incomplete input stays local and visibly invalid, never replacing valid
 draft geometry. A dropdown, hide/lock toggle, reorder, reparent or mode change
 is one history entry. Save updates the comparison baseline without clearing

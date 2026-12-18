@@ -42,6 +42,7 @@ function ColorField({
 					label={`${label} hex`}
 					value={color.hex}
 					edits={edits}
+					colorPicker
 					onCommit={(hex) => {
 						if (!/^#[0-9a-f]{6}$/i.test(hex.trim())) throw new Error("Use #RRGGBB.");
 						onChange({ ...color, hex: hex.trim().toUpperCase() });

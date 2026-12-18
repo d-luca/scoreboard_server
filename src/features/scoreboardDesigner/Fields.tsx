@@ -12,6 +12,7 @@ export function CommitField({
 	multiline = false,
 	numeric,
 	disabled = false,
+	colorPicker = false,
 }: {
 	id: string;
 	label: string;
@@ -21,6 +22,7 @@ export function CommitField({
 	multiline?: boolean;
 	numeric?: { min: number; max: number; step: number };
 	disabled?: boolean;
+	colorPicker?: boolean;
 }): JSX.Element {
 	const [base, setBase] = useState(value);
 	const [text, setText] = useState(value);
@@ -92,19 +94,37 @@ export function CommitField({
 		},
 	};
 	return (
-		<label className="designer-field" htmlFor={id}>
-			<span id={`${id}-label`}>{label}</span>
+		<div className={colorPicker ? "designer-field designer-color-field" : "designer-field"}>
+			<label id={`${id}-label`} htmlFor={id}>
+				{label}
+			</label>
 			{multiline ? (
 				<textarea {...props} rows={4} />
 			) : (
 				<Input {...props} type={numeric ? "number" : "text"} {...numeric} />
+			)}
+			{colorPicker && (
+				<input
+					type="color"
+					aria-label={`${label} color picker`}
+					value={value}
+					disabled={disabled}
+					onChange={(event) => {
+						try {
+							commit(event.target.value);
+							setText(value);
+						} catch {
+							/* The field displays the commit error. */
+						}
+					}}
+				/>
 			)}
 			{error && (
 				<small id={`${id}-error`} role="alert">
 					{error}
 				</small>
 			)}
-		</label>
+		</div>
 	);
 }
 
@@ -115,7 +135,7 @@ export function NumberField({
 	integer,
 	onCommit,
 	...props
-}: Omit<Parameters<typeof CommitField>[0], "value" | "onCommit" | "numeric" | "multiline"> & {
+}: Omit<Parameters<typeof CommitField>[0], "value" | "onCommit" | "numeric" | "multiline" | "colorPicker"> & {
 	value: number;
 	min: number;
 	max: number;

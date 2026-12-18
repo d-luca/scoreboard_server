@@ -896,6 +896,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 										label={key}
 										value={samples[key]}
 										edits={sampleEdits}
+										colorPicker={key === "homeColor" || key === "awayColor"}
 										onCommit={(value) => {
 											if ((key === "homeColor" || key === "awayColor") && !/^#[0-9a-f]{6}$/i.test(value))
 												throw new Error("Use #RRGGBB.");

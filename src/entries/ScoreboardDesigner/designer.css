@@ -94,6 +94,33 @@
 .designer-field input[type="number"]::-webkit-inner-spin-button {
 	opacity: 1;
 }
+.designer-color-field {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	column-gap: 6px;
+}
+.designer-color-field label,
+.designer-color-field small {
+	grid-column: 1 / -1;
+}
+.designer-color-field input[type="color"] {
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 1px solid var(--color-border-tertiary);
+	border-radius: 2px;
+	cursor: pointer;
+}
+.designer-color-field input[type="color"]::-webkit-color-swatch-wrapper {
+	padding: 0;
+}
+.designer-color-field input[type="color"]::-webkit-color-swatch {
+	border: 0;
+}
+.designer-color-field input[type="color"]::-moz-color-swatch {
+	border: 0;
+}
 .designer-field small,
 .designer-alert {
 	color: #fca5a5;

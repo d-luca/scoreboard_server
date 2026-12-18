@@ -216,11 +216,31 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.getByLabel("Output width", { exact: true }).fill("800");
 	if ((await page.locator(".designer-scene").evaluate((scene) => scene.style.width)) !== "800px")
 		throw new Error("Typing a valid number did not update the preview before blur.");
+	const backgroundHex = page.getByLabel("Background hex", { exact: true });
+	const backgroundPicker = page.getByLabel("Background hex color picker", { exact: true });
+	await page.getByLabel("Background alpha", { exact: true }).fill("0.5");
+	await backgroundHex.fill("#123456");
+	await backgroundHex.press("Enter");
+	const swatch = await backgroundPicker.boundingBox();
+	if (!swatch || swatch.width !== 24 || swatch.height !== 24)
+		throw new Error("Background picker did not render as a 24 px square.");
+	if ((await backgroundPicker.inputValue()) !== "#123456")
+		throw new Error("Background swatch did not follow the hex edit.");
+	await backgroundPicker.fill("#a1b2c3");
+	if ((await backgroundHex.inputValue()) !== "#A1B2C3")
+		throw new Error("Background picker did not update the hex field.");
+	await page.getByRole("button", { name: "Undo", exact: true }).click();
+	if ((await backgroundPicker.inputValue()) !== "#123456")
+		throw new Error("Undo did not restore the Background swatch.");
+	await page.getByRole("button", { name: "Redo", exact: true }).click();
 	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await page.waitForFunction(() => window.__DESIGNER_SMOKE__.read().entries.length === 1);
 	const first = await page.evaluate(() => window.__DESIGNER_SMOKE__.read().entries[0]);
 	if (first.name !== "Broadcast test" || first.definition.root.width !== 800)
 		throw new Error("Save did not persist the layout name and edited geometry.");
+	const background = first.definition.root.background;
+	if (background.kind !== "literal" || background.hex !== "#A1B2C3" || background.alpha !== 0.5)
+		throw new Error("Save did not persist the picked Background color and original opacity.");
 	const applyButton = page.getByRole("button", { name: "Apply", exact: true });
 	if (await applyButton.isDisabled()) throw new Error("A clean saved layout should be applicable.");
 	await applyButton.click();
@@ -317,6 +337,9 @@ export async function checkDesignerWorkflow(page, url) {
 	if ((await outputWidth.inputValue()) !== "800") throw new Error("Undo did not restore the numeric edit.");
 
 	await page.getByRole("button", { name: "Edit sample data", exact: true }).click();
+	await page.getByLabel("homeColor color picker", { exact: true }).fill("#fedcba");
+	if ((await page.getByLabel("homeColor", { exact: true }).inputValue()) !== "#fedcba")
+		throw new Error("Sample picker did not update the hex field.");
 	await page.getByLabel("homeName", { exact: true }).fill("PREVIEW ONLY");
 	await page.getByLabel("homeName", { exact: true }).press("Enter");
 	if (!(await page.getByRole("button", { name: "Save", exact: true }).isDisabled()))
