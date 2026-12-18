@@ -86,6 +86,11 @@
 	margin: 6px 0;
 	min-width: 0;
 }
+.designer-inspector .designer-field > label,
+.designer-inspector .designer-field > span,
+.designer-inspector legend {
+	text-transform: capitalize;
+}
 .designer-field input {
 	width: 100%;
 	min-width: 0;
