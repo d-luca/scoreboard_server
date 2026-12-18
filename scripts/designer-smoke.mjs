@@ -465,6 +465,10 @@ export async function checkDesignerWorkflow(page, url) {
 	await backgroundAlpha.pressSequentially("0.05");
 	await page.getByLabel("Border width", { exact: true }).fill("2");
 	await page.getByLabel("Border width", { exact: true }).press("Enter");
+	await page.getByLabel("Layer name", { exact: true }).fill("Fill proof");
+	await page.getByLabel("Layer name", { exact: true }).press("Enter");
+	await page.getByRole("combobox", { name: "width sizing", exact: true }).selectOption("fill");
+	await page.getByRole("combobox", { name: "height sizing", exact: true }).selectOption("fill");
 	await page.getByRole("button", { name: "Flow proof", exact: true }).click();
 	await page.getByRole("combobox", { name: "Layout mode", exact: true }).selectOption("free");
 	await page.getByRole("combobox", { name: "Element type", exact: true }).selectOption("text");
@@ -495,6 +499,15 @@ export async function checkDesignerWorkflow(page, url) {
 		throw new Error("Numeric/style/text inspector edits were not saved exactly.");
 	await page.reload();
 	await page.getByLabel("Layout", { exact: true }).selectOption(first.id);
+	await page.getByRole("button", { name: "Flow proof", exact: true }).click();
+	await page.getByRole("combobox", { name: "Layout mode", exact: true }).selectOption("column");
+	await page.getByRole("button", { name: "Fill proof", exact: true }).click();
+	for (const axis of ["width", "height"]) {
+		if ((await page.getByRole("combobox", { name: `${axis} sizing`, exact: true }).inputValue()) !== "fill")
+			throw new Error(`Returning to flow after reopening did not restore ${axis} Fill.`);
+	}
+	await page.getByRole("button", { name: "Undo", exact: true }).click();
+	await page.getByRole("button", { name: "Rendering area", exact: true }).click();
 	if ((await page.getByLabel("Output height", { exact: true }).inputValue()) !== "100")
 		throw new Error("Reload did not reopen the saved definition.");
 	await page.getByLabel("Output width", { exact: true }).fill("900");

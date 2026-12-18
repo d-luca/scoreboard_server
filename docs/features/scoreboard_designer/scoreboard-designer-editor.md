@@ -346,14 +346,18 @@ Preflight the whole operation and commit it as one undo entry, or reject it with
 an actionable error and leave the draft unchanged:
 
 - Flow to Free freezes each child's computed size and position relative to the
-  unchanged content origin.
-- Free to Row/Column freezes computed sizes as fixed, sets stored `x/y` to zero,
-  and arranges children in tree order. Row to Column (or reverse) retains each
-  axis's Fixed/Fill choice, then resolves with the new main/cross axes.
+  unchanged content origin. The editor remembers which axes used Fill in the
+  saved layout without applying Fill in Free mode.
+- Free to Row/Column restores remembered Fill axes, keeps the other sizes
+  fixed, sets stored `x/y` to zero, and arranges children in tree order.
+  Row to Column (or reverse) retains each axis's Fixed/Fill choice, then resolves
+  with the new main/cross axes. Resizing a flow container also reflows its
+  children without changing their sizing choices.
 - Reparenting into Free preserves computed global bounds by subtracting the new
   parent's content origin. Reparenting into flow freezes computed width/height
   as fixed, resets `x/y` to zero, and uses the requested insertion index.
-  Changing to Fill is a separate explicit edit.
+  Reparenting clears any remembered Fill on the moved element; changing to Fill
+  is a separate explicit edit.
 - Visible nodes use their current computed bounds. For hidden nodes with no
   scene bounds, calculate a temporary all-visible projection solely for
   conversion; never unhide them or move visible siblings as a side effect.

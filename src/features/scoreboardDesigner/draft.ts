@@ -1,6 +1,7 @@
 import type { LayoutBinding } from "../../bindings/LayoutBinding";
 import type { LayoutDefinition } from "../../bindings/LayoutDefinition";
 import type { LayoutElement } from "../../bindings/LayoutElement";
+import type { LayoutLayerMetadata } from "../../bindings/LayoutLayerMetadata";
 import type { LayoutRoot } from "../../bindings/LayoutRoot";
 import type { LayoutMode } from "../../bindings/LayoutMode";
 import type { SavedLayout } from "../../bindings/SavedLayout";
@@ -110,10 +111,10 @@ export function openDraft(saved: SavedLayout): Draft {
 
 export function duplicateDraft(saved: SavedLayout): Draft {
 	const definition = instantiateDefinition(saved.definition.root);
-	definition.editor.layers.forEach((layer, index) => {
-		layer.label = saved.definition.editor.layers[index].label;
-		layer.locked = saved.definition.editor.layers[index].locked;
-	});
+	definition.editor.layers = definition.editor.layers.map(({ nodeId }, index) => ({
+		...saved.definition.editor.layers[index],
+		nodeId,
+	}));
 	return {
 		key: crypto.randomUUID(),
 		saved: null,
@@ -232,6 +233,11 @@ export function validateDraft(definition: LayoutDefinition): void {
 		if (layer.nodeId !== nodes[index].id || layer.label !== assertName(layer.label))
 			throw new Error("Layer metadata must match tree order and use trimmed labels.");
 		if (index === 0 && layer.locked) throw new Error("The rendering area cannot be locked.");
+		if (layer.flowFill) {
+			const parent = parentOf(definition.root, layer.nodeId);
+			if (parent?.kind !== "container" || parent.mode !== "free")
+				throw new Error("Remembered Fill requires a Free container parent.");
+		}
 	});
 	if (new TextEncoder().encode(JSON.stringify(definition)).length > 1024 * 1024)
 		throw new Error("A definition cannot exceed 1 MiB.");
@@ -255,6 +261,12 @@ export function isLocked(definition: LayoutDefinition, id: string): boolean {
 function editable(definition: LayoutDefinition, id: string): LayoutNode {
 	if (isLocked(definition, id)) throw new Error("Unlock this layer and its ancestors before editing.");
 	return findNode(definition.root, id);
+}
+
+function layerFor(definition: LayoutDefinition, id: string): LayoutLayerMetadata {
+	const layer = definition.editor.layers.find((layer) => layer.nodeId === id);
+	if (!layer) throw new Error("Layer metadata is missing.");
+	return layer;
 }
 
 export type DraftAction =
@@ -353,9 +365,7 @@ export function draftReducer(current: Draft, action: DraftAction): Draft {
 		if (action.id === root.id) throw new Error("The rendering area cannot be locked.");
 		const parent = parentOf(root, action.id);
 		if (parent && isLocked(definition, parent.id)) throw new Error("Unlock the ancestor first.");
-		const layer = definition.editor.layers.find((layer) => layer.nodeId === action.id);
-		if (!layer) throw new Error("Layer metadata is missing.");
-		layer.locked = action.locked;
+		layerFor(definition, action.id).locked = action.locked;
 	} else {
 		const node = editable(definition, action.id);
 		if (action.type === "update") action.update(node);
@@ -371,9 +381,7 @@ export function draftReducer(current: Draft, action: DraftAction): Draft {
 			}
 		}
 		if (action.type === "label") {
-			const layer = definition.editor.layers.find((layer) => layer.nodeId === action.id);
-			if (!layer) throw new Error("Layer metadata is missing.");
-			layer.label = assertName(action.label);
+			layerFor(definition, action.id).label = assertName(action.label);
 		}
 		if (action.type === "hide") {
 			if (node.kind === "root") throw new Error("The rendering area cannot be hidden.");
@@ -423,32 +431,49 @@ export function draftReducer(current: Draft, action: DraftAction): Draft {
 					target.kind === "root" || target.mode === "free" ? bounds.x - content.x : 0,
 					target.kind === "root" || target.mode === "free" ? bounds.y - content.y : 0,
 				);
+				delete layerFor(definition, node.id).flowFill;
 				parent.children.splice(index, 1);
 				target.children.push(node);
 			}
 		}
 		if (action.type === "mode") {
 			if (node.kind !== "container") throw new Error("Only containers have a layout mode.");
-			if (node.mode !== action.mode && (node.mode === "free" || action.mode === "free")) {
+			if (node.mode === action.mode) return current;
+			if (
+				(node.mode === "free" || action.mode === "free") &&
+				node.children.some((child) => isLocked(definition, child.id))
+			) {
+				throw new Error("Unlock all direct children before converting their geometry.");
+			}
+			if (action.mode === "free") {
 				const visibleScene = resolveLayout(root);
 				const all = projection(root);
-				const parent =
-					visibleScene.nodes.find((item) => item.id === node.id) ??
-					all.nodes.find((item) => item.id === node.id);
-				if (!parent) throw new Error("Could not resolve the container geometry.");
 				for (const child of node.children) {
-					if (isLocked(definition, child.id))
-						throw new Error("Unlock all direct children before converting their geometry.");
-					const resolved =
-						visibleScene.nodes.find((item) => item.id === child.id) ??
-						all.nodes.find((item) => item.id === child.id);
-					if (!resolved) throw new Error("Could not resolve child geometry.");
+					const scene = visibleScene.nodes.some((item) => item.id === child.id) ? visibleScene : all;
+					const resolved = scene.nodes.find((item) => item.id === child.id);
+					const parent = scene.nodes.find((item) => item.id === node.id);
+					if (!resolved || !parent) throw new Error("Could not resolve child geometry.");
+					const fillWidth = child.frame.width.kind === "fill";
+					const fillHeight = child.frame.height.kind === "fill";
+					if (fillWidth || fillHeight) {
+						layerFor(definition, child.id).flowFill =
+							fillWidth && fillHeight ? "both" : fillWidth ? "width" : "height";
+					}
 					child.frame = frame(
 						resolved.bounds.width,
 						resolved.bounds.height,
-						action.mode === "free" ? resolved.bounds.x - parent.contentBounds.x : 0,
-						action.mode === "free" ? resolved.bounds.y - parent.contentBounds.y : 0,
+						resolved.bounds.x - parent.contentBounds.x,
+						resolved.bounds.y - parent.contentBounds.y,
 					);
+				}
+			} else if (node.mode === "free") {
+				for (const child of node.children) {
+					const layer = layerFor(definition, child.id);
+					if (layer.flowFill === "width" || layer.flowFill === "both") child.frame.width = { kind: "fill" };
+					if (layer.flowFill === "height" || layer.flowFill === "both") child.frame.height = { kind: "fill" };
+					delete layer.flowFill;
+					child.frame.x = 0;
+					child.frame.y = 0;
 				}
 			}
 			node.mode = action.mode;

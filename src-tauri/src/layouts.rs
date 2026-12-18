@@ -280,6 +280,18 @@ pub struct LayoutLayerMetadata {
     pub node_id: String,
     pub label: String,
     pub locked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub flow_fill: Option<LayoutFlowFill>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "kebab-case")]
+#[ts(export_to = "../../src/bindings/")]
+pub enum LayoutFlowFill {
+    Width,
+    Height,
+    Both,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

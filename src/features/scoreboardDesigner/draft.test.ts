@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SavedLayout } from "../../bindings/SavedLayout";
 import { nestedFlow, blank, container, fill, frame, rectangle, value } from "../../lib/layouts/testFixtures";
-import { resolveLayout } from "../../lib/layouts/resolveLayout";
+import { resolveLayout, type LayoutRect } from "../../lib/layouts/resolveLayout";
 import {
 	appearance,
 	draftReducer,
@@ -281,6 +281,85 @@ describe("mode conversion and reparenting", () => {
 				draft.definition.root.children[0].children[1].hidden,
 		).toBe(hidden);
 		validateDraft(draft.definition);
+	});
+
+	it.each([
+		{ name: "reopen", loadDraft: openDraft },
+		{ name: "duplicate", loadDraft: duplicateDraft },
+	])("restores each Fill axis after Free and $name", ({ loadDraft }) => {
+		let draft = withRoot(
+			blank([
+				container(1, {
+					mode: "row",
+					frame: frame(200, 100),
+					gap: 5,
+					children: [rectangle(2, fill, 20), rectangle(3, 30, fill), rectangle(4, fill, fill)],
+				}),
+			]),
+		);
+		const bounds = (): LayoutRect[] =>
+			resolveLayout(draft.definition.root)
+				.nodes.slice(2)
+				.map((node) => node.bounds);
+		const before = bounds();
+		const groupId = draft.definition.root.children[0].id;
+		draft = draftReducer(draft, { type: "mode", id: groupId, mode: "free" });
+		draft = draftReducer(draft, {
+			type: "update",
+			id: groupId,
+			update: (node) => {
+				if (node.kind === "container") node.frame = frame(260, 140);
+			},
+		});
+		expect(bounds()).toEqual(before);
+		draft = loadDraft(saved(draft));
+		const id = draft.definition.root.children[0].id;
+		draft = draftReducer(draft, { type: "mode", id, mode: "column" });
+		const group = draft.definition.root.children[0];
+		if (group.kind !== "container") throw new Error("Missing fixture container");
+		expect(group.children.map((child) => child.frame)).toEqual([
+			frame(fill, 20),
+			frame(30, fill),
+			frame(fill, fill),
+		]);
+		expect(bounds()).toEqual([
+			{ x: 0, y: 0, width: 260, height: 20 },
+			{ x: 0, y: 25, width: 30, height: 55 },
+			{ x: 0, y: 85, width: 260, height: 55 },
+		]);
+	});
+
+	it("reflows descendants when their container changes sizing or switches between Row and Column", () => {
+		let draft = withRoot(
+			blank([
+				container(1, {
+					frame: frame(300, 160),
+					mode: "row",
+					gap: 10,
+					children: [
+						container(2, {
+							frame: frame(120, 80),
+							mode: "row",
+							gap: 5,
+							children: [rectangle(3, fill, fill), rectangle(4, 20, 20)],
+						}),
+						rectangle(5, 50, 20),
+					],
+				}),
+			]),
+		);
+		const [, , group, flexible, fixed] = flatten(draft.definition.root);
+		const bounds = (id: string): LayoutRect | undefined =>
+			resolveLayout(draft.definition.root).nodes.find((node) => node.id === id)?.bounds;
+		expect(bounds(fixed.id)).toEqual({ x: 100, y: 0, width: 20, height: 20 });
+		draft = draftReducer(draft, { type: "sizing", id: group.id, axis: "width", kind: "fill" });
+		expect(bounds(fixed.id)).toEqual({ x: 220, y: 0, width: 20, height: 20 });
+		draft = draftReducer(draft, { type: "sizing", id: group.id, axis: "height", kind: "fill" });
+		expect(bounds(flexible.id)).toEqual({ x: 0, y: 0, width: 215, height: 160 });
+		draft = draftReducer(draft, { type: "mode", id: group.id, mode: "column" });
+		expect(bounds(fixed.id)).toEqual({ x: 0, y: 140, width: 20, height: 20 });
+		expect(bounds(flexible.id)).toEqual({ x: 0, y: 0, width: 240, height: 135 });
+		expect(findNode(draft.definition.root, flexible.id)).toMatchObject({ frame: frame(fill, fill) });
 	});
 
 	it("rejects zero-sized Fill conversion without partially changing the tree", () => {

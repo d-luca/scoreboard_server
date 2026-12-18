@@ -10,7 +10,7 @@ use super::*;
 struct Validation<'a> {
     diagnostics: Vec<LayoutDiagnostic>,
     ids: HashSet<&'a str>,
-    order: Vec<&'a str>,
+    order: Vec<(&'a str, bool)>,
     bindings: HashSet<LayoutBinding>,
 }
 
@@ -72,7 +72,7 @@ impl<'a> Validation<'a> {
         }
     }
 
-    fn node(&mut self, id: &'a str, path: &str) {
+    fn node(&mut self, id: &'a str, path: &str, can_remember_fill: bool) {
         self.id(id, &format!("{path}/id"));
         if !self.ids.insert(id) {
             self.error(
@@ -82,7 +82,7 @@ impl<'a> Validation<'a> {
                 "Node ids must be unique within a definition.",
             );
         }
-        self.order.push(id);
+        self.order.push((id, can_remember_fill));
     }
 
     fn color(&mut self, color: &LayoutColor, node: &str, path: &str) {
@@ -178,7 +178,7 @@ impl<'a> Validation<'a> {
                 );
                 break;
             }
-            self.node(id, &path);
+            self.node(id, &path, parent == LayoutMode::Free && depth > 2);
             let frame = child.frame();
             self.number(frame.x, -16384.0, 16384.0, id, &format!("{path}/frame/x"));
             self.number(frame.y, -16384.0, 16384.0, id, &format!("{path}/frame/y"));
@@ -277,7 +277,7 @@ impl<'a> Validation<'a> {
     }
 
     fn root(&mut self, root: &'a LayoutRoot) {
-        self.node(&root.id, "/root");
+        self.node(&root.id, "/root", false);
         if root.width == 0
             || root.height == 0
             || !((root.width <= 3840 && root.height <= 2160)
@@ -305,7 +305,8 @@ impl<'a> Validation<'a> {
         }
         for (index, layer) in editor.layers.iter().enumerate() {
             let path = format!("/editor/layers/{index}");
-            if self.order.get(index).copied() != Some(layer.node_id.as_str()) {
+            let entry = self.order.get(index).copied();
+            if entry.map(|(id, _)| id) != Some(layer.node_id.as_str()) {
                 self.error(
                     LayoutDiagnosticCode::InvalidMetadata,
                     Some(&layer.node_id),
@@ -319,6 +320,14 @@ impl<'a> Validation<'a> {
                     Some(&layer.node_id),
                     &format!("{path}/locked"),
                     "The rendering root cannot be locked.",
+                );
+            }
+            if layer.flow_fill.is_some() && !entry.is_some_and(|(_, allowed)| allowed) {
+                self.error(
+                    LayoutDiagnosticCode::InvalidMetadata,
+                    Some(&layer.node_id),
+                    &format!("{path}/flowFill"),
+                    "Remembered Fill requires a Free container parent.",
                 );
             }
             self.name(&layer.label, Some(&layer.node_id), &format!("{path}/label"));

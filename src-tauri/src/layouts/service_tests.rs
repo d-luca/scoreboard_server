@@ -359,6 +359,7 @@ async fn duplicate_is_private_until_create_and_replaces_every_node_reference() {
     let fixture = Fixture::new(None);
     let mut saved = fixture.create().await;
     saved.name = "é".repeat(MAX_LAYOUT_NAME_CHARS);
+    saved.definition.editor.layers[2].flow_fill = Some(LayoutFlowFill::Both);
     let before = fixture.service.snapshot();
     fixture.drain_events();
     let (name, draft) = duplicate_layout_draft(&saved).unwrap();
@@ -375,6 +376,7 @@ async fn duplicate_is_private_until_create_and_replaces_every_node_reference() {
         assert_ne!(old.node_id, new.node_id);
         assert_eq!(old.label, new.label);
         assert_eq!(old.locked, new.locked);
+        assert_eq!(old.flow_fill, new.flow_fill);
     }
     assert_eq!(fixture.service.snapshot(), before);
     assert!(fixture.drain_events().is_empty());
@@ -382,6 +384,10 @@ async fn duplicate_is_private_until_create_and_replaces_every_node_reference() {
     assert_eq!(created.library.entries.len(), 2);
     assert_eq!(created.library.entries[1].revision, 1);
     assert_ne!(created.library.entries[1].id, saved.id);
+    assert_eq!(
+        fixture.disk().entries[1].definition.editor.layers[2].flow_fill,
+        Some(LayoutFlowFill::Both)
+    );
 }
 
 #[tokio::test]
