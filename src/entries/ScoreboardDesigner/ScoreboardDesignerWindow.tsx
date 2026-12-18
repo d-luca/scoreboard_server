@@ -885,7 +885,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 					</div>
 				)}
 				<footer className="designer-footer">
-					<div className="designer-actions">
+					<div className="designer-preview-toolbar">
 						<Choice
 							label="Preview data"
 							choices={["Sample", "Live"] as const}
@@ -893,54 +893,83 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 							onChange={(value) => setMode(value)}
 						/>
 						{mode === "Sample" && (
-							<Button type="button" size="sm" onClick={() => setShowSamples((value) => !value)}>
+							<Button
+								type="button"
+								size="sm"
+								aria-expanded={showSamples}
+								aria-controls="designer-samples"
+								onClick={() => setShowSamples((value) => !value)}
+							>
 								{showSamples ? "Hide" : "Edit"} sample data
 							</Button>
 						)}
-						<span>
-							Preview only. Save never publishes or changes the match. Apply publishes the selected saved
-							layout without changing match state.
+						<span className="designer-preview-status">
+							{mode === "Live"
+								? `Read-only match values${liveError ? ` · ${liveError}` : ""}`
+								: "Preview only · match unchanged"}
 						</span>
+						<details className="designer-preview-help">
+							<summary>Help &amp; shortcuts</summary>
+							<div>
+								<p>
+									Preview only. Save never publishes or changes the match. Apply publishes the selected saved
+									layout without changing match state.
+								</p>
+								<p>
+									Drag/resize Free children; drag Row/Column children to reorder. Space or middle-drag pans.
+									Ctrl+S saves; Ctrl+Z / Ctrl+Shift+Z undo/redo. Arrows nudge 1px; Shift+arrows 10px.
+								</p>
+							</div>
+						</details>
 					</div>
-					{mode === "Live" && <p>Read-only match values{liveError ? ` · ${liveError}` : ""}</p>}
 					{mode === "Sample" && showSamples && (
 						<PendingEditsContext.Provider value={sampleEdits}>
-							<div className="designer-samples">
-								{(["homeName", "awayName", "homeColor", "awayColor", "periodPrefix"] as const).map((key) => (
-									<CommitField
-										key={key}
-										id={`sample-${key}`}
-										label={key}
-										value={samples[key]}
-										edits={sampleEdits}
-										colorPicker={key === "homeColor" || key === "awayColor"}
-										onCommit={(value) => {
-											if ((key === "homeColor" || key === "awayColor") && !/^#[0-9a-f]{6}$/i.test(value))
-												throw new Error("Use #RRGGBB.");
-											setSamples((current) => ({ ...current, [key]: value }));
-										}}
-									/>
-								))}
-								{(["timerSeconds", "periodNumber", "homeScore", "awayScore"] as const).map((key) => (
-									<NumberField
-										key={key}
-										id={`sample-${key}`}
-										label={key}
-										value={samples[key]}
-										edits={sampleEdits}
-										min={key === "periodNumber" ? 1 : 0}
-										max={999999}
-										integer
-										onCommit={(value) => setSamples((current) => ({ ...current, [key]: value }))}
-									/>
-								))}
+							<div id="designer-samples" className="designer-samples">
+								{(
+									[
+										["homeName", "Home name"],
+										["homeScore", "Home score"],
+										["homeColor", "Home color"],
+										["awayName", "Away name"],
+										["awayScore", "Away score"],
+										["awayColor", "Away color"],
+										["timerSeconds", "Timer (seconds)"],
+										["periodPrefix", "Period prefix"],
+										["periodNumber", "Period number"],
+									] as const
+								).map(([key, label]) => {
+									const value = samples[key];
+									return typeof value === "number" ? (
+										<NumberField
+											key={key}
+											id={`sample-${key}`}
+											label={label}
+											value={value}
+											edits={sampleEdits}
+											min={key === "periodNumber" ? 1 : 0}
+											max={999999}
+											integer
+											onCommit={(value) => setSamples((current) => ({ ...current, [key]: value }))}
+										/>
+									) : (
+										<CommitField
+											key={key}
+											id={`sample-${key}`}
+											label={label}
+											value={value}
+											edits={sampleEdits}
+											colorPicker={key === "homeColor" || key === "awayColor"}
+											onCommit={(value) => {
+												if ((key === "homeColor" || key === "awayColor") && !/^#[0-9a-f]{6}$/i.test(value))
+													throw new Error("Use #RRGGBB.");
+												setSamples((current) => ({ ...current, [key]: value }));
+											}}
+										/>
+									);
+								})}
 							</div>
 						</PendingEditsContext.Provider>
 					)}
-					<small>
-						Drag/resize Free children; drag Row/Column children to reorder. Space or middle-drag pans. Ctrl+S
-						saves; Ctrl+Z / Ctrl+Shift+Z undo/redo. Arrows nudge 1px; Shift+arrows 10px.
-					</small>
 				</footer>
 				{modal && (
 					<DesignerDialog busy={busy} cancel={cancelModal}>

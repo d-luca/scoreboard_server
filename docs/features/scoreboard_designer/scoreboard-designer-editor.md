@@ -269,6 +269,13 @@ Provide two modes:
 | Sample | Editable names, colours, scores, timer, prefix and period for design work |
 | Live   | Read-only view of the current authoritative match                         |
 
+The compact footer keeps the mode selector, sample-data toggle and preview status
+on one toolbar row. **Edit sample data** expands the inputs below it, ordered by
+Home, Away, then timer/period. Inputs use one row in windows at least 1200 CSS
+pixels wide and wrap to two rows in narrower windows. **Help & shortcuts** opens
+the publishing guidance and keyboard reference above the toolbar without taking
+space from the workspace.
+
 Sample changes must never dispatch match actions or modify settings. A score
 change in sample mode can demonstrate the selected animation without changing
 the real score.

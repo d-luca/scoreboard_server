@@ -4,6 +4,62 @@ async function checkRedBackground(button) {
 		throw new Error(`Expected a red background for "${await button.textContent()}", got ${background}.`);
 }
 
+export async function checkDesignerFooter(page) {
+	const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+	const footer = page.locator(".designer-footer");
+	const mode = page.getByRole("combobox", { name: "Preview data", exact: true });
+	const edit = page.getByRole("button", { name: "Edit sample data", exact: true });
+	const hide = page.getByRole("button", { name: "Hide sample data", exact: true });
+	const help = footer.locator("summary");
+	const sizes = [];
+	try {
+		for (const width of [1400, 1200, 960]) {
+			await page.setViewportSize({ width, height: 800 });
+			const collapsed = await footer.boundingBox();
+			if (collapsed.height > 56)
+				throw new Error(`Collapsed preview footer is too tall at ${width}px: ${collapsed.height}px.`);
+			if ((await edit.getAttribute("aria-expanded")) !== "false")
+				throw new Error("Sample toggle did not expose its collapsed state.");
+			await help.press("Enter");
+			if (!(await footer.getByText("Preview only. Save never publishes", { exact: false }).isVisible()))
+				throw new Error("Preview guidance was not keyboard-accessible.");
+			if (Math.abs((await footer.boundingBox()).height - collapsed.height) > 0.5)
+				throw new Error("Opening preview help took space from the workspace.");
+			await help.press("Enter");
+			await edit.click();
+			if ((await hide.getAttribute("aria-expanded")) !== "true")
+				throw new Error("Sample toggle did not expose its expanded state.");
+			const expanded = await footer.boundingBox();
+			if (expanded.height > (width >= 1200 ? 116 : 172))
+				throw new Error(`Expanded preview footer is too tall at ${width}px: ${expanded.height}px.`);
+			const fields = await footer.locator(".designer-samples .designer-field").evaluateAll((elements) =>
+				elements.map((element) => {
+					const { left, right, top, bottom } = element.getBoundingClientRect();
+					return { left, right, top, bottom };
+				}),
+			);
+			if (
+				fields.length !== 9 ||
+				fields.some((field) => field.left < 0 || field.right > width || field.bottom > 800.5) ||
+				new Set(fields.map((field) => Math.round(field.top))).size !== (width >= 1200 ? 1 : 2)
+			)
+				throw new Error(`Sample inputs were missing, clipped or wrapped incorrectly at ${width}px.`);
+			await mode.selectOption("Live");
+			if (await footer.locator(".designer-samples").count())
+				throw new Error("Live preview still exposed sample inputs.");
+			if ((await footer.boundingBox()).height > 56)
+				throw new Error("Live preview did not use the compact toolbar.");
+			await mode.selectOption("Sample");
+			if (!(await hide.isVisible())) throw new Error("Sample expansion state was lost on mode switch.");
+			await hide.click();
+			sizes.push({ width, collapsed: collapsed.height, expanded: expanded.height });
+		}
+	} finally {
+		await page.setViewportSize(viewport);
+	}
+	return sizes;
+}
+
 /**
  * Browser workflow proof with a revisioned IPC double. Native persistence is
  * covered separately by Rust tests.
@@ -217,6 +273,7 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.waitForSelector(".designer-window");
 	await page.evaluate(() => window.__DESIGNER_SMOKE__.reset());
 	await page.reload();
+	await checkDesignerFooter(page);
 	const homeTab = page.getByRole("tab", { name: "Home", exact: true });
 	const libraryTab = page.getByRole("tab", { name: "Layout Library", exact: true });
 	const selectedTab = page.getByRole("tab", { selected: true });
@@ -425,11 +482,11 @@ export async function checkDesignerWorkflow(page, url) {
 	if ((await outputWidth.inputValue()) !== "800") throw new Error("Undo did not restore the numeric edit.");
 
 	await page.getByRole("button", { name: "Edit sample data", exact: true }).click();
-	await page.getByLabel("homeColor color picker", { exact: true }).fill("#fedcba");
-	if ((await page.getByLabel("homeColor", { exact: true }).inputValue()) !== "#fedcba")
+	await page.getByLabel("Home color color picker", { exact: true }).fill("#fedcba");
+	if ((await page.getByLabel("Home color", { exact: true }).inputValue()) !== "#fedcba")
 		throw new Error("Sample picker did not update the hex field.");
-	await page.getByLabel("homeName", { exact: true }).fill("PREVIEW ONLY");
-	await page.getByLabel("homeName", { exact: true }).press("Enter");
+	await page.getByLabel("Home name", { exact: true }).fill("PREVIEW ONLY");
+	await page.getByLabel("Home name", { exact: true }).press("Enter");
 	if (!(await page.getByRole("button", { name: "Save", exact: true }).isDisabled()))
 		throw new Error("Sample changes made the definition dirty.");
 	await page.getByRole("combobox", { name: "Preview data", exact: true }).selectOption("Live");
