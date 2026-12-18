@@ -24,6 +24,12 @@
 	color: inherit;
 	max-width: 100%;
 }
+.designer-window select {
+	color-scheme: dark;
+}
+.designer-window option {
+	background-color: var(--color-background-secondary);
+}
 .designer-window button:disabled,
 .designer-window fieldset:disabled {
 	opacity: 0.6;

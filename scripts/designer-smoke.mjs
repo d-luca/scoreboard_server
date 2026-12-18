@@ -218,6 +218,25 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.evaluate(() => window.__DESIGNER_SMOKE__.reset());
 	await page.reload();
 	await page.getByRole("button", { name: "New Starter", exact: true }).click();
+	const selectStyles = await page
+		.getByRole("combobox", { name: "Layout", exact: true })
+		.evaluate((select) => {
+			const { backgroundColor, color, colorScheme } = getComputedStyle(select);
+			const option = getComputedStyle(select.selectedOptions[0]);
+			return {
+				backgroundColor,
+				color,
+				colorScheme,
+				optionBackground: option.backgroundColor,
+				optionColor: option.color,
+			};
+		});
+	if (
+		selectStyles.colorScheme !== "dark" ||
+		selectStyles.optionBackground !== selectStyles.backgroundColor ||
+		selectStyles.optionColor !== selectStyles.color
+	)
+		throw new Error(`Layout dropdown options did not match the dark field: ${JSON.stringify(selectStyles)}.`);
 	await page.getByLabel("Layout name", { exact: true }).fill("Broadcast test");
 	await page.getByLabel("Output width", { exact: true }).fill("800");
 	if ((await page.locator(".designer-scene").evaluate((scene) => scene.style.width)) !== "800px")

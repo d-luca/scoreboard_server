@@ -198,7 +198,8 @@ await checkDesignerWorkflow(page, "http://localhost:1420/pages/scoreboard-design
 The [helper](../scripts/designer-smoke.mjs) installs a revisioned **IPC double**
 before navigation; it is not a production fallback or proof of native persistence.
 It uses isolated browser storage key `__scoreboard_designer_p5_smoke__`.
-It checks pending/invalid inputs, guards, durable-response Save/reopen,
+It checks dark styling for the native Layout selector and its options,
+pending/invalid inputs, guards, durable-response Save/reopen,
 private duplication with fresh ids, Rename/Delete, Sample/Live isolation,
 failed Save/retry, stale revisions/explicit Reload, Apply confirmation/cancel,
 stale confirmation, metadata-only publication, no-op Apply, Classic transition,
