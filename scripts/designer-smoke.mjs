@@ -217,6 +217,65 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.waitForSelector(".designer-window");
 	await page.evaluate(() => window.__DESIGNER_SMOKE__.reset());
 	await page.reload();
+	const homeTab = page.getByRole("tab", { name: "Home", exact: true });
+	const libraryTab = page.getByRole("tab", { name: "Layout Library", exact: true });
+	const selectedTab = page.getByRole("tab", { selected: true });
+	const homePanel = page.getByRole("tabpanel", { name: "Home", exact: true });
+	const libraryPanel = page.getByRole("tabpanel", { name: "Layout Library", exact: true });
+	await homePanel.waitFor({ state: "visible" });
+	await homeTab.press("ArrowRight");
+	await libraryPanel.waitFor({ state: "visible" });
+	if (await homePanel.isVisible()) throw new Error("Switching tabs left Home commands visible.");
+	const workspace = page.getByLabel("Layout workspace", { exact: true });
+	const expandedWorkspace = await workspace.boundingBox();
+	await libraryTab.dblclick();
+	await libraryPanel.waitFor({ state: "hidden" });
+	if (await selectedTab.count()) throw new Error("A tab remained selected after collapsing the ribbon.");
+	const collapsedWorkspace = await workspace.boundingBox();
+	if (!expandedWorkspace || !collapsedWorkspace || collapsedWorkspace.height <= expandedWorkspace.height)
+		throw new Error("Collapsing the ribbon did not make more room for the workspace.");
+	if (!(await page.getByRole("combobox", { name: "Layout", exact: true }).isVisible()))
+		throw new Error("Collapsing the ribbon hid the layout selector.");
+
+	await homeTab.click();
+	await homePanel.waitFor({ state: "visible" });
+	if ((await selectedTab.textContent()) !== "Home")
+		throw new Error("Temporarily opening the ribbon did not mark Home as selected.");
+	const temporaryWorkspace = await workspace.boundingBox();
+	if (!temporaryWorkspace || Math.abs(temporaryWorkspace.height - collapsedWorkspace.height) > 0.5)
+		throw new Error("Temporarily opening the ribbon resized the workspace.");
+	const newStarter = homePanel.getByRole("button", { name: "New Starter", exact: true });
+	await newStarter.hover();
+	if ((await newStarter.evaluate((button) => getComputedStyle(button).outlineStyle)) !== "solid")
+		throw new Error("Hovering a ribbon command did not highlight it.");
+	await libraryTab.click();
+	await libraryPanel.waitFor({ state: "visible" });
+	await libraryPanel.getByText("Manage Layouts", { exact: true }).click();
+	if (!(await libraryPanel.isVisible())) throw new Error("Clicking inside dismissed the temporary ribbon.");
+	const title = page.getByRole("heading", { name: "Scoreboard Designer", exact: true });
+	await title.click();
+	await libraryPanel.waitFor({ state: "hidden" });
+	if (await selectedTab.count()) throw new Error("Dismissing the temporary ribbon left a tab selected.");
+
+	await libraryTab.press("Enter");
+	await libraryPanel.waitFor({ state: "visible" });
+	await libraryTab.press("Escape");
+	await libraryPanel.waitFor({ state: "hidden" });
+	await libraryTab.click();
+	await libraryTab.dblclick();
+	await libraryPanel.waitFor({ state: "visible" });
+	await title.click();
+	if (!(await libraryPanel.isVisible())) throw new Error("Clicking outside dismissed the pinned ribbon.");
+	await libraryTab.dblclick();
+	await libraryPanel.waitFor({ state: "hidden" });
+	await libraryTab.dblclick();
+	await libraryPanel.waitFor({ state: "visible" });
+	await page.getByRole("button", { name: "Collapse ribbon" }).press("Enter");
+	await libraryPanel.waitFor({ state: "hidden" });
+	await page.getByRole("button", { name: "Expand ribbon" }).press("Enter");
+	await libraryPanel.waitFor({ state: "visible" });
+	await homeTab.click();
+	await homePanel.waitFor({ state: "visible" });
 	await page.getByRole("button", { name: "New Starter", exact: true }).click();
 	const selectStyles = await page
 		.getByRole("combobox", { name: "Layout", exact: true })
@@ -291,8 +350,10 @@ export async function checkDesignerWorkflow(page, url) {
 		.getByRole("alert")
 		.filter({ hasText: "saved layout changed while you were confirming" })
 		.waitFor();
+	await libraryTab.click();
 	await page.getByRole("button", { name: "Reload", exact: true }).click();
 
+	await homeTab.click();
 	await applyButton.click();
 	await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
 	if ((await page.evaluate(() => window.__DESIGNER_SMOKE__.read().published.selection.kind)) !== "classic")
@@ -309,6 +370,7 @@ export async function checkDesignerWorkflow(page, url) {
 	)
 		throw new Error("Apply did not publish the exact saved snapshot.");
 
+	await libraryTab.click();
 	await page.getByRole("button", { name: "Rename", exact: true }).click();
 	await page.getByRole("dialog").getByLabel("Layout name", { exact: true }).fill("Broadcast renamed");
 	await page.getByRole("dialog").getByRole("button", { name: "Rename", exact: true }).click();
@@ -316,6 +378,7 @@ export async function checkDesignerWorkflow(page, url) {
 	const applyCount = await page.evaluate(
 		() => window.__DESIGNER_SMOKE__.calls.filter((command) => command === "layouts_apply").length,
 	);
+	await homeTab.click();
 	await applyButton.click();
 	if (await page.getByRole("dialog").isVisible())
 		throw new Error("Metadata-only publication unexpectedly opened an appearance confirmation.");
@@ -375,17 +438,20 @@ export async function checkDesignerWorkflow(page, url) {
 	);
 	await page.getByRole("combobox", { name: "Preview data", exact: true }).selectOption("Sample");
 
+	await libraryTab.click();
 	await page.getByRole("button", { name: "Duplicate", exact: true }).click();
 	if ((await page.evaluate(() => window.__DESIGNER_SMOKE__.read().entries.length)) !== 1)
 		throw new Error("Duplicate persisted before Save.");
 	await page.getByLabel("Layout", { exact: true }).selectOption("classic");
 	await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+	await homeTab.click();
 	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await page.waitForFunction(() => window.__DESIGNER_SMOKE__.read().entries.length === 2);
 	const copy = await page.evaluate(() => window.__DESIGNER_SMOKE__.read().entries[1]);
 	const ids = new Set(first.definition.editor.layers.map((layer) => layer.nodeId));
 	if (copy.definition.editor.layers.some((layer) => ids.has(layer.nodeId)))
 		throw new Error("Duplicate retained source node ids.");
+	await libraryTab.click();
 	await page.getByRole("button", { name: "Rename", exact: true }).click();
 	await page.getByRole("dialog").getByLabel("Layout name", { exact: true }).fill("Renamed copy");
 	await page.getByRole("dialog").getByRole("button", { name: "Rename", exact: true }).click();
@@ -398,6 +464,7 @@ export async function checkDesignerWorkflow(page, url) {
 	await confirmDelete.click();
 	await page.waitForFunction(() => window.__DESIGNER_SMOKE__.read().entries.length === 1);
 
+	await homeTab.click();
 	await page.getByLabel("Layout", { exact: true }).selectOption(first.id);
 	const outputHeight = page.getByRole("spinbutton", { name: "Output height", exact: true });
 	await outputHeight.fill("99");
@@ -424,10 +491,12 @@ export async function checkDesignerWorkflow(page, url) {
 	);
 	if (!(await page.getByRole("button", { name: "Save", exact: true }).isDisabled()))
 		throw new Error("A stale draft can still be saved.");
+	await libraryTab.click();
 	await page.getByRole("button", { name: "Reload", exact: true }).click();
 	await page.waitForFunction(
 		() => !document.querySelector(".designer-window")?.textContent.includes("Your draft is preserved"),
 	);
+	await homeTab.click();
 
 	await page.getByRole("button", { name: "Timer", exact: true }).click();
 	await page.getByRole("combobox", { name: "Parent", exact: true }).selectOption({ label: "Rendering area" });
@@ -536,9 +605,11 @@ export async function checkDesignerWorkflow(page, url) {
 	if ((await page.getByLabel("Output width", { exact: true }).inputValue()) !== "900")
 		throw new Error("Guarded Save did not include pending input.");
 	await page.getByLabel("Output height", { exact: true }).fill("120");
+	await libraryTab.click();
 	await page.getByRole("button", { name: "Rename", exact: true }).click();
 	await page.getByRole("dialog").getByRole("button", { name: "Discard", exact: true }).click();
 	await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
+	await homeTab.click();
 	if (
 		(await page.getByLabel("Output height", { exact: true }).inputValue()) !== "100" ||
 		!(await page.getByRole("button", { name: "Save", exact: true }).isDisabled())
@@ -553,10 +624,12 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.getByRole("dialog").waitFor({ state: "hidden" });
 	if ((await page.getByLabel("Output width", { exact: true }).inputValue()) !== "901")
 		throw new Error("Cancelling a modal discarded the draft.");
+	await libraryTab.click();
 	await page.getByRole("button", { name: "Reload", exact: true }).click();
 	await page.getByRole("dialog").getByRole("button", { name: "Discard", exact: true }).click();
 	await page.waitForFunction(() => document.querySelector(".designer-title")?.textContent.includes("Saved"));
 
+	await homeTab.click();
 	await applyButton.click();
 	await page.getByRole("dialog").getByRole("button", { name: "Confirm and apply", exact: true }).click();
 	await page.waitForFunction(() => {

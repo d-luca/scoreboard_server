@@ -32,6 +32,7 @@ import { emptyHistory, remember, travel, type DraftHistory } from "../../feature
 import { connectDesignerLifecycle, designerLifecycle } from "../../features/scoreboardDesigner/lifecycle";
 import { FRAME_HEIGHT, FRAME_WIDTH } from "../../lib/scoreboardGeometry";
 import { resolveLayout } from "../../lib/layouts/resolveLayout";
+import { DesignerRibbon, RibbonButton, RibbonGroup } from "./DesignerRibbon";
 import "./designer.css";
 
 type ApplyConfirmation = {
@@ -610,32 +611,32 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 				}}
 			>
 				<header className="designer-header">
-					<div className="designer-title">
-						<h1>Scoreboard Designer</h1>
-						<span>
-							{draft
-								? dirty
-									? "Modified / unsaved"
-									: `Saved · revision ${saved?.revision}`
-								: "Classic · protected"}
-						</span>
-						<span>
-							{published?.kind === "custom"
-								? `Published: ${published.sourceName} · revision ${published.sourceRevision}`
-								: "Published: Classic"}
-						</span>
-						{saved && published && (
+					<div className="designer-header-summary">
+						<div className="designer-title">
+							<h1>Scoreboard Designer</h1>
 							<span>
-								{hasUnappliedAppearance(saved, published)
-									? "Saved appearance not applied"
-									: "Saved appearance matches publication"}
+								{draft
+									? dirty
+										? "Modified / unsaved"
+										: `Saved · revision ${saved?.revision}`
+									: "Classic · protected"}
 							</span>
-						)}
-						{protectedSource && <span>Selected layout is the published source</span>}
-						{draft && saved && draft.name !== saved.name && <span>Draft name: {draft.name}</span>}
-					</div>
-					<fieldset disabled={busy || !library || Boolean(modal)}>
-						<div className="designer-actions">
+							<span>
+								{published?.kind === "custom"
+									? `Published: ${published.sourceName} · revision ${published.sourceRevision}`
+									: "Published: Classic"}
+							</span>
+							{saved && published && (
+								<span>
+									{hasUnappliedAppearance(saved, published)
+										? "Saved appearance not applied"
+										: "Saved appearance matches publication"}
+								</span>
+							)}
+							{protectedSource && <span>Selected layout is the published source</span>}
+							{draft && saved && draft.name !== saved.name && <span>Draft name: {draft.name}</span>}
+						</div>
+						<fieldset className="designer-layout-controls" disabled={busy || !library || Boolean(modal)}>
 							<label>
 								Layout{" "}
 								<select
@@ -655,106 +656,120 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 									))}
 								</select>
 							</label>
-							<Button type="button" size="sm" onClick={() => request(() => install(newDraft("blank")))}>
-								New Blank
-							</Button>
-							<Button type="button" size="sm" onClick={() => request(() => install(newDraft("starter")))}>
-								New Starter
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								disabled={!saved || blocked}
-								onClick={() =>
-									request(() => {
-										const saved = current.current?.saved;
-										if (saved) setModal({ kind: "rename", saved });
-									})
-								}
-							>
-								Rename
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								disabled={!saved}
-								onClick={() => request(() => attempt(duplicate))}
-							>
-								Duplicate
-							</Button>
-							<Button
-								type="button"
-								variant="destructive"
-								size="sm"
-								disabled={!saved || Boolean(protectedSource) || blocked}
-								onClick={() => request(() => attempt(deleteLayout))}
-							>
-								Delete
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								disabled={!draft || (history.past.length === 0 && pendingCount === 0)}
-								onClick={() => navigateHistory("undo")}
-							>
-								Undo
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								disabled={!draft || history.future.length === 0}
-								onClick={() => navigateHistory("redo")}
-							>
-								Redo
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								disabled={!draft || !dirty || blocked || Boolean(stale)}
-								onClick={() => {
-									void save();
-								}}
-							>
-								Save
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								disabled={busy || (draft !== null && dirty) || pendingCount > 0 || blocked || Boolean(stale)}
-								onClick={startApply}
-								title={
-									draft !== null && dirty
-										? "Save the current draft before applying it."
-										: "Publish the selected saved layout to live output."
-								}
-							>
-								Apply
-							</Button>
-							<Button
-								type="button"
-								size="sm"
-								onClick={() =>
-									request(() => {
-										void run(async () => {
-											await useLayoutsStore.getState().refresh();
-											selectLayout(current.current?.saved?.id ?? "classic");
-										});
-									})
-								}
-							>
-								Reload
-							</Button>
-						</div>
-						{draft && !saved && (
-							<CommitField
-								id="draft-name"
-								label="Layout name"
-								value={draft.name}
-								edits={edits}
-								onCommit={(name) => apply({ type: "name", name })}
-							/>
-						)}
-					</fieldset>
+							{draft && !saved && (
+								<CommitField
+									id="draft-name"
+									label="Layout name"
+									value={draft.name}
+									edits={edits}
+									onCommit={(name) => apply({ type: "name", name })}
+								/>
+							)}
+						</fieldset>
+					</div>
+					<DesignerRibbon
+						disabled={busy || !library || Boolean(modal)}
+						commands={{
+							Home: (
+								<>
+									<RibbonGroup label="Create">
+										<RibbonButton icon="blank" onClick={() => request(() => install(newDraft("blank")))}>
+											New Blank
+										</RibbonButton>
+										<RibbonButton icon="starter" onClick={() => request(() => install(newDraft("starter")))}>
+											New Starter
+										</RibbonButton>
+									</RibbonGroup>
+									<RibbonGroup label="Editing">
+										<RibbonButton
+											icon="undo"
+											disabled={!draft || (history.past.length === 0 && pendingCount === 0)}
+											onClick={() => navigateHistory("undo")}
+										>
+											Undo
+										</RibbonButton>
+										<RibbonButton
+											icon="redo"
+											disabled={!draft || history.future.length === 0}
+											onClick={() => navigateHistory("redo")}
+										>
+											Redo
+										</RibbonButton>
+										<RibbonButton
+											icon="save"
+											disabled={!draft || !dirty || blocked || Boolean(stale)}
+											onClick={() => {
+												void save();
+											}}
+										>
+											Save
+										</RibbonButton>
+									</RibbonGroup>
+									<RibbonGroup label="Live Output">
+										<RibbonButton
+											icon="apply"
+											variant="default"
+											disabled={
+												busy || (draft !== null && dirty) || pendingCount > 0 || blocked || Boolean(stale)
+											}
+											onClick={startApply}
+											title={
+												draft !== null && dirty
+													? "Save the current draft before applying it."
+													: "Publish the selected saved layout to live output."
+											}
+										>
+											Apply
+										</RibbonButton>
+									</RibbonGroup>
+								</>
+							),
+							"Layout Library": (
+								<RibbonGroup label="Manage Layouts">
+									<RibbonButton
+										icon="rename"
+										disabled={!saved || blocked}
+										onClick={() =>
+											request(() => {
+												const saved = current.current?.saved;
+												if (saved) setModal({ kind: "rename", saved });
+											})
+										}
+									>
+										Rename
+									</RibbonButton>
+									<RibbonButton
+										icon="duplicate"
+										disabled={!saved}
+										onClick={() => request(() => attempt(duplicate))}
+									>
+										Duplicate
+									</RibbonButton>
+									<RibbonButton
+										icon="delete"
+										variant="destructive"
+										disabled={!saved || Boolean(protectedSource) || blocked}
+										onClick={() => request(() => attempt(deleteLayout))}
+									>
+										Delete
+									</RibbonButton>
+									<RibbonButton
+										icon="reload"
+										onClick={() =>
+											request(() => {
+												void run(async () => {
+													await useLayoutsStore.getState().refresh();
+													selectLayout(current.current?.saved?.id ?? "classic");
+												});
+											})
+										}
+									>
+										Reload
+									</RibbonButton>
+								</RibbonGroup>
+							),
+						}}
+					/>
 				</header>
 				{!guardReady && (
 					<div className="designer-alert" role="status">

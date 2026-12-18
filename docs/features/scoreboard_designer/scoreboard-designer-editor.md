@@ -19,8 +19,9 @@ match-control window.
 The proposed arrangement is:
 
 ```text
- Layout selector   [Saved / Modified / Published status]
- New / Rename / Duplicate / Delete     Undo / Redo   Save   Apply
+ [Saved / Modified / Published status]   Layout selector
+ Home | Layout Library                                   [^]
+ Home: New Blank / New Starter   Undo / Redo / Save   Apply
  --------------------------------------------------------------
  Elements / Layers    | Workspace             | Properties
                       |                       |
@@ -44,10 +45,18 @@ The header identifies the selected saved layout and whether the draft is dirty,
 whether it is the published source, and whether saved appearance changes are
 still unapplied.
 
-Provide local New, Rename, Duplicate and Delete actions without requiring users
-to leave the designer for routine library management. New offers Blank and the
-basic supported scoreboard starter. Classic is selectable but protected from
-editing, deletion and duplication.
+The **Home** ribbon tab contains New Blank, New Starter, Undo, Redo, Save and
+Apply. **Layout Library** contains Rename, Duplicate, Delete and Reload. Each
+command has an icon and a visible label. Classic is selectable but protected
+from editing, deletion and duplication.
+
+When the ribbon is collapsed, select a tab to show its commands temporarily
+without resizing the workspace. Click outside the ribbon or press Escape while
+it has focus to dismiss it. Double-click a tab to pin the ribbon open;
+double-click again to collapse it. The chevron and pin buttons offer the same
+controls. Tabs remain visible but none is selected when collapsed; layout
+selection and status stay visible. Left and Right arrow keys switch tabs
+when the tab strip has focus.
 
 Keep Save and Apply visibly distinct. A Save button must not have a hidden
 publishing side effect.

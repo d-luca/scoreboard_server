@@ -3,6 +3,7 @@ import { checkDesignerWorkflow } from "./designer-smoke.mjs";
 /** P6 production UI proof. Native OS close interception is covered separately in Rust/manual checks. */
 export async function checkDesignerInteractions(page, url) {
 	await checkDesignerWorkflow(page, url);
+	const priorCalls = await page.evaluate(() => window.__DESIGNER_SMOKE__.calls.length);
 	const button = (name) => page.getByRole("button", { name, exact: true });
 	const field = (name) => page.getByLabel(name, { exact: true });
 	const choice = (name) => page.getByRole("combobox", { name, exact: true });
@@ -248,6 +249,7 @@ export async function checkDesignerInteractions(page, url) {
 	await page.getByRole("dialog").getByRole("button", { name: "Discard", exact: true }).click();
 	await page.getByRole("dialog").waitFor({ state: "hidden" });
 	if ((await saved()).revision !== revision) throw new Error("Discard persisted the private draft.");
+	await page.getByRole("tab", { name: "Layout Library", exact: true }).click();
 	await button("Reload").click();
 	await page.getByRole("dialog").getByRole("button", { name: "Discard", exact: true }).click();
 	await select("Drag target");
@@ -260,13 +262,16 @@ export async function checkDesignerInteractions(page, url) {
 	await button("Reload").click();
 	await page.getByRole("dialog").getByRole("button", { name: "Discard", exact: true }).click();
 
-	const result = await page.evaluate(() => ({
-		resolutions: window.__DESIGNER_SMOKE__.resolutions,
-		publication: window.__DESIGNER_SMOKE__.read().published.selection.kind,
-		unsafeMutations: window.__DESIGNER_SMOKE__.calls.filter(
-			(command) => command === "sb_dispatch" || command === "layouts_apply",
-		),
-	}));
+	const result = await page.evaluate(
+		(priorCalls) => ({
+			resolutions: window.__DESIGNER_SMOKE__.resolutions,
+			publication: window.__DESIGNER_SMOKE__.read().published.selection.kind,
+			unsafeMutations: window.__DESIGNER_SMOKE__.calls
+				.slice(priorCalls)
+				.filter((command) => command === "sb_dispatch" || command === "layouts_apply"),
+		}),
+		priorCalls,
+	);
 	if (
 		result.publication !== "classic" ||
 		result.unsafeMutations.length ||
