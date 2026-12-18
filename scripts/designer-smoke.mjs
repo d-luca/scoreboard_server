@@ -214,12 +214,13 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.getByRole("button", { name: "New Starter", exact: true }).click();
 	await page.getByLabel("Layout name", { exact: true }).fill("Broadcast test");
 	await page.getByLabel("Output width", { exact: true }).fill("800");
-	await page.getByLabel("Output width", { exact: true }).press("Enter");
+	if ((await page.locator(".designer-scene").evaluate((scene) => scene.style.width)) !== "800px")
+		throw new Error("Typing a valid number did not update the preview before blur.");
 	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await page.waitForFunction(() => window.__DESIGNER_SMOKE__.read().entries.length === 1);
 	const first = await page.evaluate(() => window.__DESIGNER_SMOKE__.read().entries[0]);
 	if (first.name !== "Broadcast test" || first.definition.root.width !== 800)
-		throw new Error("Save did not commit pending name/geometry.");
+		throw new Error("Save did not persist the layout name and edited geometry.");
 	const applyButton = page.getByRole("button", { name: "Apply", exact: true });
 	if (await applyButton.isDisabled()) throw new Error("A clean saved layout should be applicable.");
 	await applyButton.click();
@@ -299,12 +300,21 @@ export async function checkDesignerWorkflow(page, url) {
 	if ((await page.getByLabel("Output width", { exact: true }).inputValue()) !== "800")
 		throw new Error("Escape did not restore the committed geometry.");
 	await page.getByLabel("Output width", { exact: true }).fill("3841");
-	await page.getByRole("button", { name: "Save", exact: true }).click();
 	if ((await page.getByLabel("Output width", { exact: true }).getAttribute("aria-invalid")) !== "true")
-		throw new Error("Invalid input was not retained visibly.");
+		throw new Error("Invalid numeric input was not marked immediately.");
+	if ((await page.locator(".designer-scene").evaluate((scene) => scene.style.width)) !== "800px")
+		throw new Error("Invalid numeric input changed the preview.");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
 	if ((await page.evaluate(() => window.__DESIGNER_SMOKE__.read().entries[0].definition.root.width)) !== 800)
 		throw new Error("Invalid geometry reached storage.");
 	await page.getByLabel("Output width", { exact: true }).press("Escape");
+	const outputWidth = page.getByRole("spinbutton", { name: "Output width", exact: true });
+	await outputWidth.fill("3840");
+	await outputWidth.press("ArrowUp");
+	if ((await outputWidth.inputValue()) !== "3840")
+		throw new Error("Stepper exceeded the output width limit.");
+	await page.getByRole("button", { name: "Undo", exact: true }).click();
+	if ((await outputWidth.inputValue()) !== "800") throw new Error("Undo did not restore the numeric edit.");
 
 	await page.getByRole("button", { name: "Edit sample data", exact: true }).click();
 	await page.getByLabel("homeName", { exact: true }).fill("PREVIEW ONLY");
@@ -337,8 +347,11 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.waitForFunction(() => window.__DESIGNER_SMOKE__.read().entries.length === 1);
 
 	await page.getByLabel("Layout", { exact: true }).selectOption(first.id);
-	await page.getByLabel("Output height", { exact: true }).fill("100");
-	await page.getByLabel("Output height", { exact: true }).press("Enter");
+	const outputHeight = page.getByRole("spinbutton", { name: "Output height", exact: true });
+	await outputHeight.fill("99");
+	await outputHeight.press("ArrowUp");
+	if ((await page.locator(".designer-scene").evaluate((scene) => scene.style.height)) !== "100px")
+		throw new Error("Stepping a number did not update the preview before blur.");
 	if (!(await applyButton.isDisabled())) throw new Error("Apply remained enabled for an unsaved draft.");
 	await page.evaluate(() => {
 		window.__DESIGNER_SMOKE__.failNext = { code: "storage-io", message: "Injected disk failure" };
@@ -386,8 +399,9 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.getByRole("button", { name: "Home Score", exact: true }).click();
 	await page.getByRole("combobox", { name: "Score animation", exact: true }).selectOption("rolling");
 	await page.getByRole("combobox", { name: "Text colour source", exact: true }).selectOption("home");
-	await page.getByLabel("Text colour alpha", { exact: true }).fill("0.5");
-	await page.getByLabel("Text colour alpha", { exact: true }).press("Enter");
+	const textAlpha = page.getByRole("spinbutton", { name: "Text colour alpha", exact: true });
+	await textAlpha.fill("0.6");
+	await textAlpha.press("ArrowDown");
 	await page.getByRole("combobox", { name: "Font family", exact: true }).selectOption("poppins");
 	await page.getByRole("combobox", { name: "Font weight", exact: true }).selectOption("700");
 	await page.getByRole("button", { name: "Rendering area", exact: true }).click();
@@ -411,8 +425,9 @@ export async function checkDesignerWorkflow(page, url) {
 	if ((await page.getByLabel("width", { exact: true }).inputValue()) !== "290")
 		throw new Error("Fill-to-Fixed did not freeze the resolved width.");
 	await page.getByRole("combobox", { name: "Background source", exact: true }).selectOption("away");
-	await page.getByLabel("Background alpha", { exact: true }).fill("0.5");
-	await page.getByLabel("Background alpha", { exact: true }).press("Enter");
+	const backgroundAlpha = page.getByRole("spinbutton", { name: "Background alpha", exact: true });
+	await backgroundAlpha.fill("");
+	await backgroundAlpha.pressSequentially("0.05");
 	await page.getByLabel("Border width", { exact: true }).fill("2");
 	await page.getByLabel("Border width", { exact: true }).press("Enter");
 	await page.getByRole("button", { name: "Flow proof", exact: true }).click();
@@ -438,7 +453,7 @@ export async function checkDesignerWorkflow(page, url) {
 		styled.home.textStyle.font.weight !== 700 ||
 		styled.group.mode !== "free" ||
 		styled.group.children[0].box.background.team !== "away" ||
-		styled.group.children[0].box.background.alpha !== 0.5 ||
+		styled.group.children[0].box.background.alpha !== 0.05 ||
 		styled.group.children[0].box.borderWidth !== 2 ||
 		styled.group.children[1].text !== "Line one\n\nLine two\n"
 	)

@@ -91,6 +91,9 @@
 	min-width: 0;
 	font-size: 12px;
 }
+.designer-field input[type="number"]::-webkit-inner-spin-button {
+	opacity: 1;
+}
 .designer-field small,
 .designer-alert {
 	color: #fca5a5;

@@ -10,16 +10,16 @@ export function CommitField({
 	onCommit,
 	edits,
 	multiline = false,
-	numeric = false,
+	numeric,
 	disabled = false,
 }: {
 	id: string;
 	label: string;
 	value: string;
-	onCommit(value: string): void;
+	onCommit(value: string): string | void;
 	edits: PendingEdits;
 	multiline?: boolean;
-	numeric?: boolean;
+	numeric?: { min: number; max: number; step: number };
 	disabled?: boolean;
 }): JSX.Element {
 	const [base, setBase] = useState(value);
@@ -33,7 +33,9 @@ export function CommitField({
 	useEffect(() => () => edits.stage(id, null), [edits, id]);
 	const commit = (raw: string): void => {
 		try {
-			onCommit(raw);
+			const committed = onCommit(raw);
+			// Keep the spelling being typed (such as 0.0) when our own commit updates the value.
+			if (committed !== undefined) setBase(committed);
 			edits.stage(id, null);
 			setError(null);
 		} catch (error) {
@@ -52,9 +54,21 @@ export function CommitField({
 			const next = event.target.value;
 			setText(next);
 			setError(null);
+			if (numeric && next !== value) {
+				try {
+					commit(next);
+				} catch {
+					edits.stage(id, () => commit(next));
+				}
+				return;
+			}
 			edits.stage(id, next === value ? null : () => commit(next));
 		},
 		onBlur: (): void => {
+			if (numeric) {
+				if (!error) setText(value);
+				return;
+			}
 			if (text !== value) {
 				try {
 					commit(text);
@@ -83,7 +97,7 @@ export function CommitField({
 			{multiline ? (
 				<textarea {...props} rows={4} />
 			) : (
-				<Input {...props} inputMode={numeric ? "decimal" : undefined} />
+				<Input {...props} type={numeric ? "number" : "text"} {...numeric} />
 			)}
 			{error && (
 				<small id={`${id}-error`} role="alert">
@@ -101,7 +115,7 @@ export function NumberField({
 	integer,
 	onCommit,
 	...props
-}: Omit<Parameters<typeof CommitField>[0], "value" | "onCommit" | "numeric"> & {
+}: Omit<Parameters<typeof CommitField>[0], "value" | "onCommit" | "numeric" | "multiline"> & {
 	value: number;
 	min: number;
 	max: number;
@@ -111,9 +125,13 @@ export function NumberField({
 	return (
 		<CommitField
 			{...props}
-			numeric
+			numeric={{ min, max, step: integer ? 1 : 0.1 }}
 			value={String(value)}
-			onCommit={(raw) => onCommit(parseNumber(raw, min, max, integer))}
+			onCommit={(raw) => {
+				const parsed = parseNumber(raw, min, max, integer);
+				if (parsed !== value) onCommit(parsed);
+				return String(parsed);
+			}}
 		/>
 	);
 }

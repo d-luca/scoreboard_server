@@ -203,10 +203,11 @@ export async function checkDesignerInteractions(page, url) {
 	await assertField("Y", 110);
 	await page.keyboard.press("Control+z");
 	await page.keyboard.press("Control+z");
-	await field("X").fill("777");
-	await field("X").press("Control+z");
-	await field("X").press("Escape");
-	await assertField("X", 195);
+	await field("Layer name").fill("Temporary name");
+	await field("Layer name").press("Control+z");
+	await field("Layer name").press("Escape");
+	if ((await field("Layer name").inputValue()) !== "Drag target")
+		throw new Error("Escape did not restore the committed layer name.");
 	if (!(await button("Save").isDisabled()))
 		throw new Error("Text-field undo leaked into definition history.");
 
@@ -240,7 +241,7 @@ export async function checkDesignerInteractions(page, url) {
 	await page.getByRole("dialog").getByRole("button", { name: "Save changes", exact: true }).click();
 	await page.getByRole("dialog").waitFor({ state: "hidden" });
 	if (nodeByLabel(await saved(), "Drag target").frame.x !== 250)
-		throw new Error("Close Save did not include pending edits.");
+		throw new Error("Close Save did not persist the numeric edit.");
 	const revision = (await saved()).revision;
 	await field("X").fill("260");
 	await page.evaluate(() => window.__DESIGNER_SMOKE__.requestClose("close-designer"));

@@ -216,13 +216,17 @@ Duplicating an entire saved custom layout remains available in the library.
 Approved commit boundaries:
 
 - Treat one drag/resize as one undo operation, not one per pointer event.
-- Group numeric/text property edits into coherent commits.
+- Record each valid numeric change immediately; group text edits into one commit.
 - Track dirtiness against the saved definition, not the number of history entries.
 - Keep designer shortcuts window-scoped and preserve native text-field editing.
 - Do not include match updates, preview data or viewport movement in definition
   undo/redo history.
 
-Commit numeric/text edits on Enter or blur; Escape restores the pre-edit value.
+Numeric fields use native up/down steppers: whole-number fields step by 1 and
+decimal fields by 0.1. Typing a valid number or using a stepper updates the draft
+or sample preview immediately. Text edits still commit on Enter or blur.
+Escape clears uncommitted input and restores the last valid value; use Undo to
+reverse committed draft edits.
 Invalid/incomplete input stays local and visibly invalid, never replacing valid
 draft geometry. A dropdown, hide/lock toggle, reorder, reparent or mode change
 is one history entry. Save updates the comparison baseline without clearing
