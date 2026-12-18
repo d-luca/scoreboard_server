@@ -2,6 +2,9 @@
 
 React 19 + Vite + TypeScript (strict) + Tailwind CSS 4 + Zustand 5. UI primitives are
 local shadcn-style components in [`src/components/ui/`](../src/components/ui/).
+Use the shared [`Button`](../src/components/ui/Button/Button.tsx) with
+`variant="destructive"` for a red background on delete and remove actions,
+including their confirmation buttons.
 
 ## Pages and bundles
 

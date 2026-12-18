@@ -1,3 +1,9 @@
+async function checkRedBackground(button) {
+	const background = await button.evaluate((element) => getComputedStyle(element).backgroundColor);
+	if (background !== "rgb(220, 38, 38)")
+		throw new Error(`Expected a red background for "${await button.textContent()}", got ${background}.`);
+}
+
 /**
  * Browser workflow proof with a revisioned IPC double. Native persistence is
  * covered separately by Rust tests.
@@ -365,8 +371,12 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.getByRole("dialog").getByLabel("Layout name", { exact: true }).fill("Renamed copy");
 	await page.getByRole("dialog").getByRole("button", { name: "Rename", exact: true }).click();
 	await page.waitForFunction(() => window.__DESIGNER_SMOKE__.read().entries[1].name === "Renamed copy");
-	await page.getByRole("button", { name: "Delete", exact: true }).click();
-	await page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true }).click();
+	const deleteButton = page.getByRole("button", { name: "Delete", exact: true });
+	await checkRedBackground(deleteButton);
+	await deleteButton.click();
+	const confirmDelete = page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true });
+	await checkRedBackground(confirmDelete);
+	await confirmDelete.click();
 	await page.waitForFunction(() => window.__DESIGNER_SMOKE__.read().entries.length === 1);
 
 	await page.getByLabel("Layout", { exact: true }).selectOption(first.id);
@@ -416,7 +426,9 @@ export async function checkDesignerWorkflow(page, url) {
 	if (!(await page.getByLabel("Font size", { exact: true }).isDisabled()))
 		throw new Error("Locked numeric properties are editable.");
 	await page.getByRole("button", { name: "Unlock Timer", exact: true }).click();
-	await page.getByRole("button", { name: "Remove element", exact: true }).click();
+	const removeElement = page.getByRole("button", { name: "Remove element", exact: true });
+	await checkRedBackground(removeElement);
+	await removeElement.click();
 	await page.getByRole("combobox", { name: "Element type", exact: true }).selectOption("timer");
 	await page.getByRole("button", { name: "Add element", exact: true }).click();
 	await page.getByRole("button", { name: "Home Score", exact: true }).click();

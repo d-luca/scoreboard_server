@@ -684,6 +684,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 							</Button>
 							<Button
 								type="button"
+								variant="destructive"
 								size="sm"
 								disabled={!saved || Boolean(protectedSource) || blocked}
 								onClick={() => request(() => attempt(deleteLayout))}
@@ -780,6 +781,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 						{library.storageStatus.recoveryToken && (
 							<Button
 								type="button"
+								variant="destructive"
 								size="sm"
 								disabled={busy}
 								onClick={() =>
@@ -1034,7 +1036,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 								<h2 id="designer-dialog-title">{modal.title}</h2>
 								<p>{modal.message}</p>
 								<div className="designer-actions">
-									<Button type="button" disabled={busy} onClick={modal.proceed}>
+									<Button type="button" variant="destructive" disabled={busy} onClick={modal.proceed}>
 										Confirm
 									</Button>
 									<Button type="button" disabled={busy} onClick={() => setModal(null)}>

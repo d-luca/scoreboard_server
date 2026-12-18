@@ -140,7 +140,7 @@ export function Layers({
 							))}
 					</select>
 				</label>
-				<Button type="button" size="sm" onClick={() => remove(node.id)}>
+				<Button type="button" variant="destructive" size="sm" onClick={() => remove(node.id)}>
 					Remove element
 				</Button>
 			</fieldset>
