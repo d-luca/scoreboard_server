@@ -6,7 +6,7 @@ import { matchDisplayName, usePresetsStore } from "@/lib/stores/presetsStore";
 import type { MatchPreset } from "@/bindings/MatchPreset";
 import type { PresetLibrary } from "@/bindings/PresetLibrary";
 import React from "react";
-import { PresetList } from "../PresetList";
+import { PresetColorSwatch, PresetList } from "../PresetList";
 
 interface MatchDraft {
 	/** `""` clears the label, restoring the derived `"{home} vs {away}"`. */
@@ -234,7 +234,10 @@ export function MatchesTab({
 				<SelectContent>
 					{library.teams.map((team) => (
 						<SelectItem key={team.id} value={team.id} disabled={team.id === otherValue}>
-							{team.name}
+							<span className="flex items-center gap-2">
+								<PresetColorSwatch color={team.color} />
+								<span className="truncate">{team.name}</span>
+							</span>
 						</SelectItem>
 					))}
 				</SelectContent>

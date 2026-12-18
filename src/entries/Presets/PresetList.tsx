@@ -4,6 +4,16 @@ import { Button } from "@/components/ui/Button/Button";
 import { cn } from "@/lib/utils";
 import React from "react";
 
+export function PresetColorSwatch({ color }: { color: string }): React.JSX.Element {
+	return (
+		<span
+			aria-hidden="true"
+			className="h-3.5 w-3.5 shrink-0 rounded-sm border border-black/20"
+			style={{ backgroundColor: color }}
+		/>
+	);
+}
+
 export interface PresetListItem {
 	id: string;
 	primary: string;
@@ -137,11 +147,7 @@ export function PresetList({
 										</span>
 										<span className="flex shrink-0 gap-1">
 											{row.swatches.map((color, index) => (
-												<span
-													key={index}
-													className="h-3.5 w-3.5 rounded-sm border border-black/20"
-													style={{ backgroundColor: color }}
-												/>
+												<PresetColorSwatch key={index} color={color} />
 											))}
 										</span>
 									</button>

@@ -99,8 +99,9 @@ Settings.
 
 - Teams: list with swatches; detail edits name and color (`ColorPicker`).
 - Matches: list with both team swatches; detail edits the optional label (placeholder =
-  derived name) and two team selects. The team chosen in one slot is disabled in the
-  other.
+  derived name) and two team selects. Each select shows color swatches next to the team
+  names, both in the dropdown and for the selected team. The team chosen in one slot
+  is disabled in the other.
 - **Explicit Save / Discard**, unlike Settings: immediate persistence would put half-typed
   teams in the menu. Save is disabled while the draft is invalid or unchanged. Switching
   selection with a dirty draft asks `Discard unsaved changes?`. The first <kbd>Esc</kbd>
