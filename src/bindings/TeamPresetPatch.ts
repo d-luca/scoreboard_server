@@ -3,4 +3,11 @@
 /**
  * Partial update over [`TeamPreset`]; `None` leaves the field unchanged.
  */
-export type TeamPresetPatch = { name?: string; color?: string };
+export type TeamPresetPatch = {
+	name?: string;
+	color?: string;
+	/**
+	 * Missing leaves the group unchanged; `null` moves the team to Ungrouped.
+	 */
+	groupId?: string | null;
+};

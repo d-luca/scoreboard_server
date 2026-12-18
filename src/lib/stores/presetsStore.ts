@@ -4,6 +4,8 @@ import { create } from "zustand";
 import type { MatchPreset } from "../../bindings/MatchPreset";
 import type { MatchPresetPatch } from "../../bindings/MatchPresetPatch";
 import type { PresetLibrary } from "../../bindings/PresetLibrary";
+import type { TeamGroup } from "../../bindings/TeamGroup";
+import type { TeamGroupPatch } from "../../bindings/TeamGroupPatch";
 import type { TeamPreset } from "../../bindings/TeamPreset";
 import type { TeamPresetPatch } from "../../bindings/TeamPresetPatch";
 
@@ -17,10 +19,13 @@ import type { TeamPresetPatch } from "../../bindings/TeamPresetPatch";
 interface PresetsStore {
 	library: PresetLibrary | null;
 	refresh(): Promise<PresetLibrary>;
-	createTeam(name: string, color: string): Promise<TeamPreset>;
+	createTeam(name: string, color: string, groupId: string | null): Promise<TeamPreset>;
 	updateTeam(id: string, patch: TeamPresetPatch): Promise<TeamPreset>;
 	/** Rejects while a fixture references the team; the error names them. */
 	deleteTeam(id: string): Promise<void>;
+	createGroup(name: string): Promise<TeamGroup>;
+	updateGroup(id: string, patch: TeamGroupPatch): Promise<TeamGroup>;
+	deleteGroup(id: string): Promise<void>;
 	createMatch(label: string | null, homeTeamId: string, awayTeamId: string): Promise<MatchPreset>;
 	updateMatch(id: string, patch: MatchPresetPatch): Promise<MatchPreset>;
 	deleteMatch(id: string): Promise<void>;
@@ -41,10 +46,15 @@ export const usePresetsStore = create<PresetsStore>((set) => ({
 		set({ library });
 		return library;
 	},
-	createTeam: (name, color) => invoke<TeamPreset>("team_preset_create", { name, color }),
+	createTeam: (name, color, groupId) => invoke<TeamPreset>("team_preset_create", { name, color, groupId }),
 	updateTeam: (id, patch) => invoke<TeamPreset>("team_preset_update", { id, patch }),
 	deleteTeam: async (id) => {
 		await invoke("team_preset_delete", { id });
+	},
+	createGroup: (name) => invoke<TeamGroup>("team_group_create", { name }),
+	updateGroup: (id, patch) => invoke<TeamGroup>("team_group_update", { id, patch }),
+	deleteGroup: async (id) => {
+		await invoke("team_group_delete", { id });
 	},
 	createMatch: (label, homeTeamId, awayTeamId) =>
 		invoke<MatchPreset>("match_preset_create", { label, homeTeamId, awayTeamId }),

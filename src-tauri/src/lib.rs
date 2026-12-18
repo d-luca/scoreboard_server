@@ -21,7 +21,10 @@ use layouts::{
     LayoutCommandError, LayoutDefinition, LayoutLibrarySnapshot, LayoutMutationResult,
     SavedLayoutSelection,
 };
-use presets::{MatchPreset, MatchPresetPatch, PresetLibrary, TeamPreset, TeamPresetPatch};
+use presets::{
+    MatchPreset, MatchPresetPatch, PresetLibrary, TeamGroup, TeamGroupPatch, TeamPreset,
+    TeamPresetPatch,
+};
 use recording::{RecentRecording, RecordingStatus, RecordingStopped, Snapshot};
 use settings::SettingsPatch as SettingsPatchInput;
 use state::{Action, ScoreboardState, ServerInfo, ServerStatus};
@@ -227,11 +230,12 @@ async fn layouts_recover(
 async fn team_preset_create(
     name: String,
     color: String,
+    group_id: Option<String>,
     state: tauri::State<'_, Shared>,
 ) -> Result<TeamPreset, String> {
     state
         .inner()
-        .team_preset_create(&name, &color)
+        .team_preset_create(&name, &color, group_id.as_deref())
         .await
         .map_err(|error| error.to_string())
 }
@@ -254,6 +258,40 @@ async fn team_preset_delete(id: String, state: tauri::State<'_, Shared>) -> Resu
     state
         .inner()
         .team_preset_delete(&id)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn team_group_create(
+    name: String,
+    state: tauri::State<'_, Shared>,
+) -> Result<TeamGroup, String> {
+    state
+        .inner()
+        .team_group_create(&name)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn team_group_update(
+    id: String,
+    patch: TeamGroupPatch,
+    state: tauri::State<'_, Shared>,
+) -> Result<TeamGroup, String> {
+    state
+        .inner()
+        .team_group_update(&id, patch)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn team_group_delete(id: String, state: tauri::State<'_, Shared>) -> Result<(), String> {
+    state
+        .inner()
+        .team_group_delete(&id)
         .await
         .map_err(|error| error.to_string())
 }
@@ -759,6 +797,9 @@ pub fn run() {
             team_preset_create,
             team_preset_update,
             team_preset_delete,
+            team_group_create,
+            team_group_update,
+            team_group_delete,
             match_preset_create,
             match_preset_update,
             match_preset_delete,

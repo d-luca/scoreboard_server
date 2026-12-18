@@ -1,6 +1,15 @@
 import { Button } from "@/components/ui/Button/Button";
 import { ColorPicker } from "@/components/ui/ColorPicker";
 import { Label } from "@/components/ui/Label";
+import {
+	Select,
+	SelectContent,
+	SelectGroup,
+	SelectItem,
+	SelectLabel,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/Select";
 import { INPUT_CLASS } from "@/entries/Settings/constants";
 import { matchDisplayName, usePresetsStore } from "@/lib/stores/presetsStore";
 import type { PresetLibrary } from "@/bindings/PresetLibrary";
@@ -10,9 +19,11 @@ import { PresetList } from "../PresetList";
 interface TeamDraft {
 	name: string;
 	color: string;
+	groupId: string | null;
 }
 
-const NEW_TEAM_DRAFT: TeamDraft = { name: "", color: "#0066cc" };
+const NEW_TEAM_DRAFT: TeamDraft = { name: "", color: "#0066cc", groupId: null };
+const UNGROUPED_VALUE = "__ungrouped__";
 
 /** Delete-blocked fixtures listed inline before `…and N more`. */
 const MAX_LISTED_BLOCKING = 5;
@@ -39,6 +50,9 @@ export function TeamsTab({
 	const createTeam = usePresetsStore((store) => store.createTeam);
 	const updateTeam = usePresetsStore((store) => store.updateTeam);
 	const deleteTeam = usePresetsStore((store) => store.deleteTeam);
+	const createGroup = usePresetsStore((store) => store.createGroup);
+	const updateGroup = usePresetsStore((store) => store.updateGroup);
+	const deleteGroup = usePresetsStore((store) => store.deleteGroup);
 
 	const [selectedId, setSelectedId] = React.useState<string | null>(null);
 	const [creating, setCreating] = React.useState(false);
@@ -49,7 +63,9 @@ export function TeamsTab({
 	const selectedTeam = creating ? undefined : library.teams.find((team) => team.id === selectedId);
 
 	const dirty = Boolean(
-		draft && baseline && (draft.name !== baseline.name || draft.color !== baseline.color),
+		draft &&
+		baseline &&
+		(draft.name !== baseline.name || draft.color !== baseline.color || draft.groupId !== baseline.groupId),
 	);
 
 	React.useEffect(() => {
@@ -99,12 +115,55 @@ export function TeamsTab({
 		if (id === selectedId && !creating) return;
 		const team = library.teams.find((entry) => entry.id === id);
 		if (!team || !confirmDiscard()) return;
-		openDraft({ name: team.name, color: team.color }, team.id, false);
+		openDraft({ name: team.name, color: team.color, groupId: team.groupId }, team.id, false);
 	};
 
 	const startCreate = (): void => {
 		if (!confirmDiscard()) return;
 		openDraft({ ...NEW_TEAM_DRAFT }, null, true);
+	};
+
+	const startGroupCreate = async (): Promise<void> => {
+		if (!confirmDiscard()) return;
+		const name = window.prompt("Group name");
+		if (name === null) return;
+		try {
+			setError(null);
+			await createGroup(name);
+		} catch (cause) {
+			setError(String(cause));
+		}
+	};
+
+	const renameGroup = async (id: string): Promise<void> => {
+		const group = library.groups.find((entry) => entry.id === id);
+		if (!group || !confirmDiscard()) return;
+		const name = window.prompt("Rename group", group.name);
+		if (name === null) return;
+		try {
+			setError(null);
+			await updateGroup(id, { name });
+		} catch (cause) {
+			setError(String(cause));
+		}
+	};
+
+	const removeGroup = async (id: string): Promise<void> => {
+		const group = library.groups.find((entry) => entry.id === id);
+		if (!group || !confirmDiscard()) return;
+		const teamCount = library.teams.filter((team) => team.groupId === id).length;
+		const noun = teamCount === 1 ? "team" : "teams";
+		if (!window.confirm(`Delete "${group.name}"? Its ${teamCount} ${noun} will move to Ungrouped.`)) return;
+		try {
+			setError(null);
+			await deleteGroup(id);
+			setDraft(null);
+			setBaseline(null);
+			setSelectedId(null);
+			setCreating(false);
+		} catch (cause) {
+			setError(String(cause));
+		}
 	};
 
 	const trimmedName = draft?.name.trim() ?? "";
@@ -115,14 +174,18 @@ export function TeamsTab({
 		try {
 			setError(null);
 			const team = creating
-				? await createTeam(trimmedName, draft.color)
+				? await createTeam(trimmedName, draft.color, draft.groupId)
 				: selectedTeam
-					? await updateTeam(selectedTeam.id, { name: trimmedName, color: draft.color })
+					? await updateTeam(selectedTeam.id, {
+							name: trimmedName,
+							color: draft.color,
+							groupId: draft.groupId,
+						})
 					: undefined;
 			if (team) {
 				// Adopt the server-normalized values (trimmed/lowercased) as the
 				// new baseline.
-				openDraft({ name: team.name, color: team.color }, team.id, false);
+				openDraft({ name: team.name, color: team.color, groupId: team.groupId }, team.id, false);
 			}
 		} catch (cause) {
 			setError(String(cause));
@@ -167,12 +230,14 @@ export function TeamsTab({
 						id: undefined,
 						primary: trimmedName === "" ? "New team" : trimmedName,
 						swatches: [draft.color],
+						groupId: draft.groupId,
 					}
 				: dirty && selectedId !== null
 					? {
 							id: selectedId,
 							primary: trimmedName === "" ? (selectedTeam?.name ?? selectedId) : trimmedName,
 							swatches: [draft.color],
+							groupId: draft.groupId,
 						}
 					: null;
 
@@ -184,15 +249,45 @@ export function TeamsTab({
 					id: team.id,
 					primary: team.name,
 					swatches: [team.color],
+					groupId: team.groupId,
 				}))}
+				groups={library.groups}
 				pending={pending}
 				selectedId={selectedId}
 				creating={creating}
 				createLabel="+ New team"
 				onSelect={selectTeam}
 				onCreate={startCreate}
+				onCreateGroup={() => void startGroupCreate()}
+				onRenameGroup={(id) => void renameGroup(id)}
+				onDeleteGroup={(id) => void removeGroup(id)}
 			/>
 			<section className="border-app-secondary flex-1 overflow-auto rounded-md border p-4">
+				{error && (
+					<div className="mb-4 flex flex-col gap-1" role="alert">
+						<p className="text-error-400 text-xs">{error}</p>
+						{blocking.length > 0 && (
+							<ul className="flex flex-col gap-0.5">
+								{blocking.slice(0, MAX_LISTED_BLOCKING).map((fixture) => (
+									<li key={fixture.id}>
+										<button
+											type="button"
+											className="text-primary-400 text-xs underline-offset-4 hover:underline"
+											onClick={() => onJumpToMatch(fixture.id)}
+										>
+											{matchDisplayName(library, fixture)}
+										</button>
+									</li>
+								))}
+								{blocking.length > MAX_LISTED_BLOCKING && (
+									<li className="text-app-quaternary text-xs">
+										…and {blocking.length - MAX_LISTED_BLOCKING} more
+									</li>
+								)}
+							</ul>
+						)}
+					</div>
+				)}
 				{!draft ? (
 					<p className="text-app-tertiary text-sm">Select a preset, or create a new one.</p>
 				) : (
@@ -223,31 +318,35 @@ export function TeamsTab({
 								onChange={(color) => setDraft({ ...draft, color })}
 							/>
 						</div>
-						{error && (
-							<div className="flex flex-col gap-1" role="alert">
-								<p className="text-error-400 text-xs">{error}</p>
-								{blocking.length > 0 && (
-									<ul className="flex flex-col gap-0.5">
-										{blocking.slice(0, MAX_LISTED_BLOCKING).map((fixture) => (
-											<li key={fixture.id}>
-												<button
-													type="button"
-													className="text-primary-400 text-xs underline-offset-4 hover:underline"
-													onClick={() => onJumpToMatch(fixture.id)}
-												>
-													{matchDisplayName(library, fixture)}
-												</button>
-											</li>
-										))}
-										{blocking.length > MAX_LISTED_BLOCKING && (
-											<li className="text-app-quaternary text-xs">
-												…and {blocking.length - MAX_LISTED_BLOCKING} more
-											</li>
-										)}
-									</ul>
-								)}
-							</div>
-						)}
+						<div className="flex flex-col gap-1.5">
+							<Label htmlFor="preset-team-group">Group</Label>
+							<Select
+								value={draft.groupId ?? UNGROUPED_VALUE}
+								onValueChange={(value) =>
+									setDraft({ ...draft, groupId: value === UNGROUPED_VALUE ? null : value })
+								}
+							>
+								<SelectTrigger id="preset-team-group">
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									<SelectGroup>
+										<SelectLabel>Ungrouped</SelectLabel>
+										<SelectItem value={UNGROUPED_VALUE}>Ungrouped</SelectItem>
+									</SelectGroup>
+									{library.groups.length > 0 && (
+										<SelectGroup>
+											<SelectLabel>Groups</SelectLabel>
+											{library.groups.map((group) => (
+												<SelectItem key={group.id} value={group.id}>
+													{group.name}
+												</SelectItem>
+											))}
+										</SelectGroup>
+									)}
+								</SelectContent>
+							</Select>
+						</div>
 						<div className="flex items-center justify-end gap-2">
 							{!creating && selectedTeam && (
 								<Button type="button" variant="destructive" size="sm" onClick={() => void remove()}>

@@ -11,12 +11,17 @@ window in [`src/entries/Presets/`](../../src/entries/Presets/), store
 ## Model
 
 - **Team preset** ([`TeamPreset`](../../src/bindings/TeamPreset.ts)) — a reusable identity:
-  `name` + `color`. An 8-team tournament needs 8 teams, not 28 fixture pairs.
+  `name` + `color`, optionally assigned to a **team group**. An 8-team tournament needs
+  8 teams, not 28 fixture pairs.
+- **Team group** ([`TeamGroup`](../../src/bindings/TeamGroup.ts)) — a named organization
+  category with a stable id. Teams may belong to one group or remain ungrouped; groups do
+  not constrain which teams can play each other.
 - **Match preset** ([`MatchPreset`](../../src/bindings/MatchPreset.ts)) — a fixture: home
   and away team **ids** plus an optional `label`. Without a label the UI and menu show
   `"{home} vs {away}"`. Referencing by id means renaming a team updates every fixture.
-- [`PresetLibrary`](../../src/bindings/PresetLibrary.ts) — `schemaVersion`, `teams`,
-  `matches`; read in one round trip.
+- [`PresetLibrary`](../../src/bindings/PresetLibrary.ts) — `schemaVersion`, `groups`,
+  `teams`, `matches`; read in one round trip. Older libraries load with all teams
+  ungrouped.
 
 A preset holds **team identity only** — no scores, half, timer, prefix, loadouts or logo.
 
@@ -46,9 +51,12 @@ team is dropped with a warning instead of appearing as a broken menu entry.
 | Command               | Notes                                                                                        |
 | --------------------- | -------------------------------------------------------------------------------------------- |
 | `presets_get`         | Full `PresetLibrary`                                                                         |
-| `team_preset_create`  | `name`, `color`                                                                              |
+| `team_preset_create`  | `name`, `color`, optional `groupId`                                                          |
 | `team_preset_update`  | `id`, [`TeamPresetPatch`](../../src/bindings/TeamPresetPatch.ts)                             |
 | `team_preset_delete`  | **Fails while referenced**; the message names up to 5 fixtures, then `…and N more`           |
+| `team_group_create`   | `name`                                                                                       |
+| `team_group_update`   | `id`, [`TeamGroupPatch`](../../src/bindings/TeamGroupPatch.ts)                               |
+| `team_group_delete`   | Moves its teams to Ungrouped; teams and fixtures are preserved                               |
 | `match_preset_create` | `label`, `homeTeamId`, `awayTeamId`                                                          |
 | `match_preset_update` | `id`, [`MatchPresetPatch`](../../src/bindings/MatchPresetPatch.ts) (`label: null` clears it) |
 | `match_preset_delete` | Always allowed                                                                               |
@@ -97,11 +105,13 @@ Presets
 820×620 (min 700×520), master/detail with **Teams** | **Matches** tabs, header styled like
 Settings.
 
-- Teams: list with swatches; detail edits name and color (`ColorPicker`).
+- Teams: collapsible group sections with swatches; create, rename, and delete groups.
+  The team detail edits name, color (`ColorPicker`), and group. Deleting a group moves
+  its teams to Ungrouped without deleting them or changing fixtures.
 - Matches: list with both team swatches; detail edits the optional label (placeholder =
-  derived name) and two team selects. Each select shows color swatches next to the team
-  names, both in the dropdown and for the selected team. The team chosen in one slot
-  is disabled in the other.
+  derived name) and two team selects grouped under the same headings. Each select shows
+  color swatches next to the team names, both in the dropdown and for the selected team.
+  The team chosen in one slot is disabled in the other; cross-group fixtures are allowed.
 - **Explicit Save / Discard**, unlike Settings: immediate persistence would put half-typed
   teams in the menu. Save is disabled while the draft is invalid or unchanged. Switching
   selection with a dirty draft asks `Discard unsaved changes?`. The first <kbd>Esc</kbd>
@@ -120,6 +130,7 @@ The main window does not import the presets store — the menu is its only entry
 | Delete the loaded fixture        | Allowed; scoreboard keeps its values      |
 | Empty library                    | Disabled `No presets saved` menu item     |
 | Name longer than 32 chars        | Truncated on save                         |
+| Missing or unknown team group    | Team loads as Ungrouped                   |
 
 ## Out of scope (for now)
 

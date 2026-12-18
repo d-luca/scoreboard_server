@@ -1,6 +1,14 @@
 import { Button } from "@/components/ui/Button/Button";
 import { Label } from "@/components/ui/Label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
+import {
+	Select,
+	SelectContent,
+	SelectGroup,
+	SelectItem,
+	SelectLabel,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/Select";
 import { INPUT_CLASS } from "@/entries/Settings/constants";
 import { matchDisplayName, usePresetsStore } from "@/lib/stores/presetsStore";
 import type { MatchPreset } from "@/bindings/MatchPreset";
@@ -135,6 +143,18 @@ export function MatchesTab({
 
 	const teamName = (id: string): string => library.teams.find((team) => team.id === id)?.name ?? "?";
 	const teamColor = (id: string): string => library.teams.find((team) => team.id === id)?.color ?? "#666666";
+	const teamGroups = [
+		{
+			id: null,
+			name: "Ungrouped",
+			teams: library.teams.filter((team) => team.groupId == null),
+		},
+		...library.groups.map((group) => ({
+			id: group.id,
+			name: group.name,
+			teams: library.teams.filter((team) => team.groupId === group.id),
+		})),
+	].filter((group) => group.teams.length > 0);
 
 	const twoDifferentTeams =
 		draft !== null &&
@@ -232,13 +252,22 @@ export function MatchesTab({
 					<SelectValue placeholder="Select a team" />
 				</SelectTrigger>
 				<SelectContent>
-					{library.teams.map((team) => (
-						<SelectItem key={team.id} value={team.id} disabled={team.id === otherValue}>
-							<span className="flex items-center gap-2">
-								<PresetColorSwatch color={team.color} />
-								<span className="truncate">{team.name}</span>
-							</span>
-						</SelectItem>
+					{teamGroups.map((group) => (
+						<SelectGroup key={group.id ?? "__ungrouped__"}>
+							<SelectLabel
+								className={group.id === null ? "border-app-primary text-app-tertiary italic" : undefined}
+							>
+								{group.name}
+							</SelectLabel>
+							{group.teams.map((team) => (
+								<SelectItem key={team.id} value={team.id} disabled={team.id === otherValue}>
+									<span className="flex items-center gap-2">
+										<PresetColorSwatch color={team.color} />
+										<span className="truncate">{team.name}</span>
+									</span>
+								</SelectItem>
+							))}
+						</SelectGroup>
 					))}
 				</SelectContent>
 			</Select>

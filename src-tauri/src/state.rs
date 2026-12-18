@@ -17,7 +17,8 @@ use ts_rs::TS;
 use crate::layouts::{LayoutService, LayoutServiceEvent, PublishedLayoutSnapshot};
 use crate::net::{self, LanAddress};
 use crate::presets::{
-    self, MatchPreset, MatchPresetPatch, PresetLibrary, TeamPreset, TeamPresetPatch,
+    self, MatchPreset, MatchPresetPatch, PresetLibrary, TeamGroup, TeamGroupPatch, TeamPreset,
+    TeamPresetPatch,
 };
 use crate::server::auth::{self, Authorization};
 use crate::settings::{self, Settings, SettingsPatch};
@@ -881,14 +882,49 @@ impl AppState {
         self: &Arc<Self>,
         name: &str,
         color: &str,
+        group_id: Option<&str>,
     ) -> Result<TeamPreset, DomainError> {
         let (team, library) = {
             let mut presets = self.presets.write().await;
-            let team = presets::create_team(&mut presets, name, color)?;
+            let team = presets::create_team(&mut presets, name, color, group_id)?;
             (team, presets.clone())
         };
         self.after_presets_mutation(library);
         Ok(team)
+    }
+
+    pub async fn team_group_create(self: &Arc<Self>, name: &str) -> Result<TeamGroup, DomainError> {
+        let (group, library) = {
+            let mut presets = self.presets.write().await;
+            let group = presets::create_group(&mut presets, name)?;
+            (group, presets.clone())
+        };
+        self.after_presets_mutation(library);
+        Ok(group)
+    }
+
+    pub async fn team_group_update(
+        self: &Arc<Self>,
+        id: &str,
+        patch: TeamGroupPatch,
+    ) -> Result<TeamGroup, DomainError> {
+        let (group, library) = {
+            let mut presets = self.presets.write().await;
+            let group = presets::update_group(&mut presets, id, patch)?;
+            (group, presets.clone())
+        };
+        self.after_presets_mutation(library);
+        Ok(group)
+    }
+
+    pub async fn team_group_delete(self: &Arc<Self>, id: &str) -> Result<(), DomainError> {
+        let library = {
+            let mut presets = self.presets.write().await;
+            presets::delete_group(&mut presets, id)?;
+            presets.clone()
+        };
+        self.after_presets_mutation(library);
+        Ok(())
     }
 
     pub async fn team_preset_update(

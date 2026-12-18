@@ -11,4 +11,9 @@ export type TeamPreset = {
 	id: string;
 	name: string;
 	color: string;
+	/**
+	 * `None` means the team is ungrouped. Missing values in older files
+	 * deserialize as ungrouped.
+	 */
+	groupId: string | null;
 };

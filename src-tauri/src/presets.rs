@@ -19,7 +19,7 @@ use ts_rs::TS;
 use crate::state::DomainError;
 
 /// Current on-disk schema for `presets.json`.
-pub const PRESETS_SCHEMA_VERSION: u32 = 1;
+pub const PRESETS_SCHEMA_VERSION: u32 = 2;
 
 /// A preset id is 12 lowercase hex characters, generated randomly:
 /// a counter that resets after a corrupt-file recovery would make a
@@ -35,6 +35,16 @@ pub const MAX_MENU_FIXTURES: usize = 20;
 /// 30-fixture tournament does not produce an unreadable string.
 const MAX_BLOCKING_NAMES: usize = 5;
 
+/// A named group used to organize team presets.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export_to = "../../src/bindings/")]
+pub struct TeamGroup {
+    /// 12 lowercase hex characters; see [`PresetId`].
+    pub id: String,
+    pub name: String,
+}
+
 /// A reusable team identity. Referenced by [`MatchPreset`], never inlined,
 /// so renaming a team updates every fixture that uses it.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -45,6 +55,10 @@ pub struct TeamPreset {
     pub id: String,
     pub name: String,
     pub color: String,
+    /// `None` means the team is ungrouped. Missing values in older files
+    /// deserialize as ungrouped.
+    #[serde(default)]
+    pub group_id: Option<String>,
 }
 
 /// A fixture: two team references. Carries no match values.
@@ -70,6 +84,28 @@ pub struct TeamPresetPatch {
     pub name: Option<String>,
     #[ts(optional)]
     pub color: Option<String>,
+    /// Missing leaves the group unchanged; `null` moves the team to Ungrouped.
+    #[serde(default, deserialize_with = "deserialize_nullable_group_id")]
+    #[ts(optional, type = "string | null")]
+    pub group_id: Option<Option<String>>,
+}
+
+fn deserialize_nullable_group_id<'de, D>(
+    deserializer: D,
+) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer).map(Some)
+}
+
+/// Partial update over [`TeamGroup`].
+#[derive(Debug, Clone, Default, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+#[ts(export_to = "../../src/bindings/")]
+pub struct TeamGroupPatch {
+    #[ts(optional)]
+    pub name: Option<String>,
 }
 
 /// Partial update over [`MatchPreset`]; `None` leaves the field unchanged.
@@ -94,6 +130,7 @@ pub struct MatchPresetPatch {
 #[ts(export_to = "../../src/bindings/")]
 pub struct PresetLibrary {
     pub schema_version: u32,
+    pub groups: Vec<TeamGroup>,
     pub teams: Vec<TeamPreset>,
     pub matches: Vec<MatchPreset>,
 }
@@ -107,18 +144,27 @@ impl PresetLibrary {
     }
 }
 
-/// Generate a fresh id, unique across teams and matches in this library.
+/// Generate a fresh id, unique across groups, teams and matches in this library.
 fn new_id(library: &PresetLibrary) -> PresetId {
     use rand::Rng;
     loop {
         let bytes: [u8; 6] = rand::thread_rng().gen();
         let id: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-        let taken = library.teams.iter().any(|team| team.id == id)
+        let taken = library.groups.iter().any(|group| group.id == id)
+            || library.teams.iter().any(|team| team.id == id)
             || library.matches.iter().any(|fixture| fixture.id == id);
         if !taken {
             return id;
         }
     }
+}
+
+fn find_group<'a>(library: &'a PresetLibrary, id: &str) -> Result<&'a TeamGroup, DomainError> {
+    library
+        .groups
+        .iter()
+        .find(|group| group.id == id)
+        .ok_or_else(|| DomainError::Validation(format!("unknown team group {id:?}")))
 }
 
 /// `label` → trimmed; empty becomes `None`.
@@ -174,11 +220,16 @@ pub fn create_team(
     library: &mut PresetLibrary,
     name: &str,
     color: &str,
+    group_id: Option<&str>,
 ) -> Result<TeamPreset, DomainError> {
+    if let Some(group_id) = group_id {
+        find_group(library, group_id)?;
+    }
     let team = TeamPreset {
         id: new_id(library),
         name: crate::state::validate_name(name)?,
         color: crate::state::validate_color(color)?,
+        group_id: group_id.map(str::to_string),
     };
     library.teams.push(team.clone());
     Ok(team)
@@ -205,6 +256,14 @@ pub fn update_team(
         .as_deref()
         .map(crate::state::validate_color)
         .transpose()?;
+    let group_id = match patch.group_id {
+        Some(Some(group_id)) => {
+            find_group(library, &group_id)?;
+            Some(Some(group_id))
+        }
+        Some(None) => Some(None),
+        None => None,
+    };
     let team = &mut library.teams[index];
     if let Some(name) = name {
         team.name = name;
@@ -212,7 +271,53 @@ pub fn update_team(
     if let Some(color) = color {
         team.color = color;
     }
+    if let Some(group_id) = group_id {
+        team.group_id = group_id;
+    }
     Ok(team.clone())
+}
+
+pub fn create_group(library: &mut PresetLibrary, name: &str) -> Result<TeamGroup, DomainError> {
+    let group = TeamGroup {
+        id: new_id(library),
+        name: crate::state::validate_name(name)?,
+    };
+    library.groups.push(group.clone());
+    Ok(group)
+}
+
+pub fn update_group(
+    library: &mut PresetLibrary,
+    id: &str,
+    patch: TeamGroupPatch,
+) -> Result<TeamGroup, DomainError> {
+    let index = library
+        .groups
+        .iter()
+        .position(|group| group.id == id)
+        .ok_or_else(|| DomainError::Validation(format!("unknown team group {id:?}")))?;
+    let name = patch
+        .name
+        .as_deref()
+        .map(crate::state::validate_name)
+        .transpose()?;
+    let group = &mut library.groups[index];
+    if let Some(name) = name {
+        group.name = name;
+    }
+    Ok(group.clone())
+}
+
+/// Delete a group without deleting its teams or disturbing match references.
+pub fn delete_group(library: &mut PresetLibrary, id: &str) -> Result<(), DomainError> {
+    find_group(library, id)?;
+    for team in &mut library.teams {
+        if team.group_id.as_deref() == Some(id) {
+            team.group_id = None;
+        }
+    }
+    library.groups.retain(|group| group.id != id);
+    Ok(())
 }
 
 /// Deleting a team referenced by fixtures is blocked; the error names the
@@ -386,7 +491,25 @@ pub fn load_from(path: &std::path::Path) -> PresetLibrary {
 /// file can point a fixture at a deleted team. Drop such matches with a
 /// warning rather than surfacing a broken entry in the native menu.
 fn enforce_integrity(library: &mut PresetLibrary) {
-    let PresetLibrary { teams, matches, .. } = library;
+    let PresetLibrary {
+        groups,
+        teams,
+        matches,
+        ..
+    } = library;
+    let mut ungrouped = 0;
+    for team in teams.iter_mut() {
+        let Some(group_id) = team.group_id.as_deref() else {
+            continue;
+        };
+        if !groups.iter().any(|group| group.id == group_id) {
+            team.group_id = None;
+            ungrouped += 1;
+        }
+    }
+    if ungrouped > 0 {
+        tracing::warn!(ungrouped, "ungrouped teams with dangling group references");
+    }
     let before = matches.len();
     matches.retain(|fixture| {
         teams.iter().any(|team| team.id == fixture.home_team_id)
@@ -433,8 +556,8 @@ mod tests {
 
     fn library_with_two_teams() -> (PresetLibrary, TeamPreset, TeamPreset) {
         let mut library = PresetLibrary::empty();
-        let home = create_team(&mut library, "LIONS", "#c81e1e").unwrap();
-        let away = create_team(&mut library, "TIGERS", "#1e5fc8").unwrap();
+        let home = create_team(&mut library, "LIONS", "#c81e1e", None).unwrap();
+        let away = create_team(&mut library, "TIGERS", "#1e5fc8", None).unwrap();
         (library, home, away)
     }
 
@@ -457,23 +580,72 @@ mod tests {
     #[test]
     fn create_validates_name_and_color() {
         let mut library = PresetLibrary::empty();
-        let team = create_team(&mut library, "  bears  ", "#ABCDEF").unwrap();
+        let team = create_team(&mut library, "  bears  ", "#ABCDEF", None).unwrap();
         assert_eq!(team.name, "bears", "validate_name trims, never uppercases");
         assert_eq!(team.color, "#abcdef");
         assert_eq!(team.id.len(), 12);
         assert!(team.id.chars().all(|c| c.is_ascii_hexdigit()));
 
-        assert!(create_team(&mut library, "   ", "#123456").is_err());
-        assert!(create_team(&mut library, "OK", "red").is_err());
+        assert!(create_team(&mut library, "   ", "#123456", None).is_err());
+        assert!(create_team(&mut library, "OK", "red", None).is_err());
         assert_eq!(library.teams.len(), 1, "failed creates must not append");
 
         let long = "X".repeat(MAX_NAME_LEN + 10);
-        let team = create_team(&mut library, &long, "#123456").unwrap();
+        let team = create_team(&mut library, &long, "#123456", None).unwrap();
         assert_eq!(
             team.name.len(),
             MAX_NAME_LEN,
             "names truncate like validate_name"
         );
+    }
+
+    #[test]
+    fn groups_can_be_renamed_and_deleted_without_losing_teams_or_fixtures() {
+        let mut library = PresetLibrary::empty();
+        let group = create_group(&mut library, "  Division A  ").unwrap();
+        let home = create_team(&mut library, "LIONS", "#c81e1e", Some(&group.id)).unwrap();
+        let away = create_team(&mut library, "TIGERS", "#1e5fc8", None).unwrap();
+        let fixture = create_match(&mut library, None, &home.id, &away.id).unwrap();
+
+        let renamed = update_group(
+            &mut library,
+            &group.id,
+            TeamGroupPatch {
+                name: Some("Division One".into()),
+            },
+        )
+        .unwrap();
+        assert_eq!(renamed.name, "Division One");
+
+        delete_group(&mut library, &group.id).unwrap();
+        assert!(library.groups.is_empty());
+        assert!(library.teams.iter().all(|team| team.group_id.is_none()));
+        assert_eq!(library.matches[0].id, fixture.id);
+        assert_eq!(library.teams.len(), 2);
+    }
+
+    #[test]
+    fn team_group_patch_distinguishes_omitted_from_null_and_validates_ids() {
+        let mut library = PresetLibrary::empty();
+        let group = create_group(&mut library, "Division A").unwrap();
+        let team = create_team(&mut library, "LIONS", "#c81e1e", Some(&group.id)).unwrap();
+
+        let omitted = serde_json::from_str::<TeamPresetPatch>(r#"{"name":"BEARS"}"#).unwrap();
+        let updated = update_team(&mut library, &team.id, omitted).unwrap();
+        assert_eq!(updated.group_id.as_deref(), Some(group.id.as_str()));
+
+        let invalid =
+            serde_json::from_str::<TeamPresetPatch>(r#"{"groupId":"ffffffffffff"}"#).unwrap();
+        assert!(update_team(&mut library, &team.id, invalid).is_err());
+        assert_eq!(
+            library.teams[0].group_id.as_deref(),
+            Some(group.id.as_str()),
+            "an invalid group update is atomic"
+        );
+
+        let clear = serde_json::from_str::<TeamPresetPatch>(r#"{"groupId":null}"#).unwrap();
+        let updated = update_team(&mut library, &team.id, clear).unwrap();
+        assert_eq!(updated.group_id, None);
     }
 
     #[test]
@@ -606,6 +778,30 @@ mod tests {
     }
 
     #[test]
+    fn legacy_libraries_load_ungrouped_and_dangling_groups_are_removed() {
+        let dir = temp_dir("groups-migration");
+        let path = dir.join("presets.json");
+        std::fs::write(
+            &path,
+            r##"{"schemaVersion":1,"teams":[{"id":"aaaaaaaaaaaa","name":"LIONS","color":"#c81e1e"}],"matches":[]}"##,
+        )
+        .unwrap();
+        let legacy = load_from(&path);
+        assert!(legacy.groups.is_empty());
+        assert_eq!(legacy.teams[0].group_id, None);
+        assert_eq!(legacy.schema_version, PRESETS_SCHEMA_VERSION);
+
+        std::fs::write(
+            &path,
+            r##"{"schemaVersion":2,"groups":[],"teams":[{"id":"aaaaaaaaaaaa","name":"LIONS","color":"#c81e1e","groupId":"bbbbbbbbbbbb"}],"matches":[]}"##,
+        )
+        .unwrap();
+        let dangling = load_from(&path);
+        assert_eq!(dangling.teams[0].group_id, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn corrupt_file_yields_empty_library_and_renames_backup() {
         let dir = temp_dir("corrupt");
         let path = dir.join("presets.json");
@@ -645,9 +841,22 @@ mod tests {
     fn save_load_round_trips() {
         let dir = temp_dir("roundtrip");
         let path = dir.join("presets.json");
-        let (library, _fixture) = library_with_fixture();
+        let (mut library, _fixture) = library_with_fixture();
+        let group = create_group(&mut library, "Division A").unwrap();
+        let team_id = library.teams[0].id.clone();
+        update_team(
+            &mut library,
+            &team_id,
+            TeamPresetPatch {
+                group_id: Some(Some(group.id.clone())),
+                ..Default::default()
+            },
+        )
+        .unwrap();
         save_to(&path, &library).unwrap();
         let loaded = load_from(&path);
+        assert_eq!(loaded.groups.len(), 1);
+        assert_eq!(loaded.teams[0].group_id.as_deref(), Some(group.id.as_str()));
         assert_eq!(loaded.teams.len(), 2);
         assert_eq!(loaded.matches.len(), 1);
         assert_eq!(

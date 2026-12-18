@@ -21,7 +21,8 @@ use scoreboard_server_lib::layouts::{
 };
 use scoreboard_server_lib::net::LanAddress;
 use scoreboard_server_lib::presets::{
-    MatchPreset, MatchPresetPatch, PresetLibrary, TeamPreset, TeamPresetPatch,
+    MatchPreset, MatchPresetPatch, PresetLibrary, TeamGroup, TeamGroupPatch, TeamPreset,
+    TeamPresetPatch,
 };
 use scoreboard_server_lib::recording::{
     RecentRecording, RecordingStatus, RecordingStopped, Snapshot,
@@ -54,8 +55,10 @@ fn export_bindings() {
     SettingsPatch::export().expect("failed to export SettingsPatch");
     HotkeyBinding::export().expect("failed to export HotkeyBinding");
     TeamPreset::export().expect("failed to export TeamPreset");
+    TeamGroup::export().expect("failed to export TeamGroup");
     MatchPreset::export().expect("failed to export MatchPreset");
     TeamPresetPatch::export().expect("failed to export TeamPresetPatch");
+    TeamGroupPatch::export().expect("failed to export TeamGroupPatch");
     MatchPresetPatch::export().expect("failed to export MatchPresetPatch");
     PresetLibrary::export().expect("failed to export PresetLibrary");
     RecordingStatus::export().expect("failed to export RecordingStatus");
