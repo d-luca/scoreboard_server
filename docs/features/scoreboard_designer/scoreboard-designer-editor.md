@@ -41,9 +41,11 @@ window/sidebar dimensions are specified in the approved workspace defaults below
 
 ### Header and library access
 
-The header identifies the selected layout. The footer shows whether the draft
-is saved or modified, which layout revision is published, and whether saved
-appearance changes are still unapplied.
+The header identifies the selected layout. On open, the designer selects the
+published layout's saved entry, or Classic if there is no published custom
+entry in the library. Later library updates do not change the selection. The
+footer shows whether the draft is saved or modified, which layout revision is
+published, and whether saved appearance changes are still unapplied.
 
 One ribbon groups New Blank, New Starter, Undo, Redo, Save, Apply, Rename,
 Duplicate, Delete and Reload. Each command has an icon and a visible label.

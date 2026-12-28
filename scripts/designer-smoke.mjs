@@ -290,8 +290,11 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.reload();
 	await checkDesignerFooter(page);
 	const footer = page.locator(".designer-footer");
+	const selectedLayout = page.getByRole("combobox", { name: "Selected Layout", exact: true });
 	await footer.getByText("Classic · protected", { exact: true }).waitFor();
 	await footer.getByText("Published: Classic", { exact: true }).waitFor();
+	if ((await selectedLayout.inputValue()) !== "classic")
+		throw new Error("The designer did not default to Classic when Classic was published.");
 	const commands = page.getByRole("group", { name: "Designer commands", exact: true });
 	const collapse = page.getByRole("button", { name: "Collapse ribbon" });
 	const expand = page.getByRole("button", { name: "Expand ribbon" });
@@ -665,7 +668,9 @@ export async function checkDesignerWorkflow(page, url) {
 	)
 		throw new Error("Numeric/style/text inspector edits were not saved exactly.");
 	await page.reload();
-	await page.getByLabel("Selected Layout", { exact: true }).selectOption(first.id);
+	await footer.getByText(/^Saved · revision /).waitFor();
+	if ((await selectedLayout.inputValue()) !== first.id)
+		throw new Error("Reopening the designer did not select the published layout.");
 	await page.getByRole("button", { name: "Flow proof", exact: true }).click();
 	await page.getByRole("combobox", { name: "Layout mode", exact: true }).selectOption("column");
 	await page.getByRole("button", { name: "Fill proof", exact: true }).click();
@@ -727,7 +732,8 @@ export async function checkDesignerWorkflow(page, url) {
 		)) !== beforeNoOp
 	)
 		throw new Error("Reapplying the identical saved selection was not a no-op.");
-	await page.getByLabel("Selected Layout", { exact: true }).selectOption("classic");
+	await selectedLayout.selectOption("classic");
+	await page.getByRole("button", { name: "Reload", exact: true }).click();
 	await applyButton.click();
 	const classicConfirmation = await page.getByRole("dialog").textContent();
 	if (!classicConfirmation.includes("Broadcast renamed") || !classicConfirmation.includes("622 × 80"))

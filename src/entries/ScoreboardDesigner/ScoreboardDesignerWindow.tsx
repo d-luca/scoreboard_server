@@ -150,6 +150,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 	const liveError = useScoreboardStore((store) => store.error);
 	const [draft, setDraft] = useState<Draft | null>(null);
 	const current = useRef<Draft | null>(null);
+	const hasSelection = useRef(false);
 	const [pending] = useState(() => new Map<string, () => void>());
 	const [pendingCount, setPendingCount] = useState(0);
 	const [error, setError] = useState<string | null>(null);
@@ -183,6 +184,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		[pending],
 	);
 	const install = useCallback((next: Draft | null): void => {
+		hasSelection.current = true;
 		if (next?.key !== current.current?.key) {
 			historyRef.current = emptyHistory();
 			setHistory(historyRef.current);
@@ -452,9 +454,19 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		});
 
 	useEffect(() => {
+		const unsubscribe = useLayoutsStore.subscribe(({ library }) => {
+			if (hasSelection.current || !library) return;
+			const published = library.published.selection;
+			const source =
+				published.kind === "custom"
+					? library.entries.find((entry) => entry.id === published.sourceId)
+					: undefined;
+			install(source ? openDraft(source) : null);
+		});
 		void useLayoutsStore.getState().refresh().catch(report);
 		void useScoreboardStore.getState().connect();
-	}, [report]);
+		return unsubscribe;
+	}, [install, report]);
 
 	const resolveClose = useCallback(
 		async (request: DesignerCloseRequest, decision: DesignerCloseDecision): Promise<void> => {
