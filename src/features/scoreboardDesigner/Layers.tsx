@@ -1,5 +1,6 @@
 import { useState, type JSX } from "react";
 import { Button } from "../../components/ui/Button/Button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/Select";
 import {
 	displayName,
 	elementChoices,
@@ -40,6 +41,12 @@ export function Layers({
 		const ancestorLocked = parentOf(root, item.id);
 		const peers = ancestorLocked?.children ?? [];
 		const position = peers.findIndex((peer) => peer.id === item.id);
+		const type =
+			item.kind === "value"
+				? item.binding
+				: item.kind === "logo"
+					? (`${item.team}-logo` as const)
+					: item.kind;
 		return (
 			<li key={item.id}>
 				<div className="designer-layer">
@@ -50,7 +57,7 @@ export function Layers({
 						onClick={() => select(item.id)}
 						title={layer?.label}
 					>
-						{layer?.label}
+						<ElementLabel kind={type} label={layer?.label ?? displayName(type)} />
 					</button>
 					{item.kind !== "root" && (
 						<>
@@ -100,23 +107,36 @@ export function Layers({
 	return (
 		<div className="designer-layers">
 			<h2>Elements / Layers</h2>
-			<label className="designer-field">
+			<div className="designer-field">
 				<span>Element type</span>
-				<select
+				<Select
 					value={kind}
-					onChange={(event) => {
-						const next = elementChoices.find((choice) => choice === event.target.value);
+					onValueChange={(value) => {
+						const next = elementChoices.find((choice) => choice === value);
 						if (next) setKind(next);
 					}}
 				>
-					{elementChoices.map((kind) => (
-						<option key={kind} value={kind} disabled={bindings.has(kind)}>
-							{displayName(kind)}
-							{bindings.has(kind) ? " (present)" : ""}
-						</option>
-					))}
-				</select>
-			</label>
+					<SelectTrigger aria-label="Element type" className="h-7 px-2 py-0 text-xs">
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent className="max-h-[var(--radix-select-content-available-height)]">
+						{elementChoices.map((kind) => (
+							<SelectItem
+								key={kind}
+								value={kind}
+								disabled={bindings.has(kind)}
+								textValue={displayName(kind)}
+								className="hover:bg-surface-primary focus:bg-surface-primary focus:text-app-primary"
+							>
+								<ElementLabel
+									kind={kind}
+									label={`${displayName(kind)}${bindings.has(kind) ? " (present)" : ""}`}
+								/>
+							</SelectItem>
+						))}
+					</SelectContent>
+				</Select>
+			</div>
 			<Button
 				type="button"
 				size="sm"
@@ -149,6 +169,42 @@ export function Layers({
 				</Button>
 			</fieldset>
 		</div>
+	);
+}
+
+const elementIcons = {
+	root: "M1.5 3h13v10h-13z M6 13l-1 2m5-2 1 2",
+	container: "M1.5 2h13v12h-13z M4 5h3v6H4z m5 0h3v6H9z",
+	timer: "M8 5v3l2 1 M14 8a6 6 0 1 1-12 0 6 6 0 0 1 12 0z",
+	"period-prefix": "M3 13V3h5a2.5 2.5 0 0 1 0 5H3 M12 11h2m-2 2h2",
+	"period-number": "M6 3l-2 10m8-10-2 10 M3 6h11 M2 10h11",
+	"home-name": "m4 5-3 3 3 3 M7 5h7m-7 3h7m-7 3h5",
+	"away-name": "m12 5 3 3-3 3 M2 5h7M2 8h7m-5 3h5",
+	"home-score": "m4 5-3 3 3 3 M7 5h6v6H7z M10 7v2",
+	"away-score": "m12 5 3 3-3 3 M3 5h6v6H3z M6 7v2",
+	"home-logo": "m4 5-3 3 3 3 M7 4h7v4c0 3-3.5 5-3.5 5S7 11 7 8z",
+	"away-logo": "m12 5 3 3-3 3 M2 4h7v4c0 3-3.5 5-3.5 5S2 11 2 8z",
+	text: "M3 5V3h10v2 M8 3v10m-3 0h6",
+	rectangle: "M2 4h12v8H2z",
+	separator: "M2 8h12",
+} satisfies Record<AddKind | "root", string>;
+
+function ElementLabel({ kind, label }: { kind: keyof typeof elementIcons; label: string }): JSX.Element {
+	return (
+		<span className="designer-element-label">
+			<svg
+				aria-hidden="true"
+				viewBox="0 0 16 16"
+				fill="none"
+				stroke="currentColor"
+				strokeWidth="1.5"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+			>
+				<path d={elementIcons[kind]} />
+			</svg>
+			<span>{label}</span>
+		</span>
 	);
 }
 

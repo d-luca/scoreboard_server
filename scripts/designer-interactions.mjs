@@ -1,4 +1,4 @@
-import { checkDesignerWorkflow } from "./designer-smoke.mjs";
+import { checkDesignerWorkflow, chooseElementType } from "./designer-smoke.mjs";
 
 /** P6 production UI proof. Native OS close interception is covered separately in Rust/manual checks. */
 export async function checkDesignerInteractions(page, url) {
@@ -35,7 +35,7 @@ export async function checkDesignerInteractions(page, url) {
 	};
 	const select = async (name) => button(name).click();
 	const add = async (kind, label) => {
-		await choice("Element type").selectOption(kind);
+		await chooseElementType(page, kind);
 		await button("Add element").click();
 		await set("Layer name", label);
 	};
@@ -51,7 +51,7 @@ export async function checkDesignerInteractions(page, url) {
 	await button("New Blank").click();
 	await set("Layout name", "Manipulation proof");
 	await set("Output height", 400);
-	await add("rectangle", "Drag target");
+	await add("Rectangle", "Drag target");
 	await set("X", 160);
 	await set("Y", 80);
 	await set("width", 100);
@@ -117,7 +117,7 @@ export async function checkDesignerInteractions(page, url) {
 	await button("Fit").click();
 	await choice("Zoom").selectOption("1");
 	await select("Rendering area");
-	await add("rectangle", "Snap target");
+	await add("Rectangle", "Snap target");
 	await set("X", 400);
 	await set("Y", 150);
 	await set("height", 40);
@@ -147,23 +147,23 @@ export async function checkDesignerInteractions(page, url) {
 	await button("Unlock Drag target").click();
 
 	await select("Rendering area");
-	await add("container", "Flow row");
+	await add("Container", "Flow row");
 	await set("X", 40);
 	await set("Y", 240);
 	await set("width", 500);
 	await set("height", 100);
-	await add("rectangle", "A");
+	await add("Rectangle", "A");
 	await set("width", 80);
 	await set("height", 30);
 	await select("Flow row");
-	await add("container", "B group");
+	await add("Container", "B group");
 	await set("width", 80);
 	await set("height", 30);
-	await add("rectangle", "Nested child");
+	await add("Rectangle", "Nested child");
 	await set("width", 10);
 	await set("height", 10);
 	await select("Flow row");
-	await add("rectangle", "C");
+	await add("Rectangle", "C");
 	await set("width", 80);
 	await set("height", 30);
 	await select("Flow row");

@@ -4,6 +4,11 @@ async function checkRedBackground(button) {
 		throw new Error(`Expected a red background for "${await button.textContent()}", got ${background}.`);
 }
 
+export async function chooseElementType(page, name) {
+	await page.getByRole("combobox", { name: "Element type", exact: true }).click();
+	await page.getByRole("option", { name, exact: true }).click();
+}
+
 export async function checkDesignerFooter(page) {
 	const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
 	const footer = page.locator(".designer-footer");
@@ -585,13 +590,21 @@ export async function checkDesignerWorkflow(page, url) {
 	if ((await page.getByLabel("X", { exact: true }).inputValue()) !== "19")
 		throw new Error("Reparenting failed to preserve global X.");
 	await page.getByRole("button", { name: "Hide Timer", exact: true }).click();
-	if (
-		(await page
-			.getByRole("combobox", { name: "Element type", exact: true })
-			.locator('option[value="timer"]')
-			.getAttribute("disabled")) === null
-	)
+	const elementType = page.getByRole("combobox", { name: "Element type", exact: true });
+	await elementType.press("Enter");
+	const elementList = page.getByRole("listbox");
+	await elementList.waitFor();
+	if (!(await elementList.getByRole("option", { name: "Timer (present)", exact: true }).isDisabled()))
 		throw new Error("Hidden bindings became available for duplicate insertion.");
+	const icons = await elementList
+		.getByRole("option")
+		.evaluateAll((options) =>
+			options.map((option) => option.querySelector(".designer-element-label svg path")?.getAttribute("d")),
+		);
+	if (!icons.length || icons.some((icon) => !icon) || new Set(icons).size !== icons.length)
+		throw new Error("Element types did not each have a distinct icon.");
+	await page.keyboard.press("Escape");
+	await elementList.waitFor({ state: "hidden" });
 	await page.getByRole("button", { name: "Lock Timer", exact: true }).click();
 	if (!(await page.getByLabel("Font size", { exact: true }).isDisabled()))
 		throw new Error("Locked numeric properties are editable.");
@@ -599,7 +612,7 @@ export async function checkDesignerWorkflow(page, url) {
 	const removeElement = page.getByRole("button", { name: "Remove element", exact: true });
 	await checkRedBackground(removeElement);
 	await removeElement.click();
-	await page.getByRole("combobox", { name: "Element type", exact: true }).selectOption("timer");
+	await chooseElementType(page, "Timer");
 	await page.getByRole("button", { name: "Add element", exact: true }).click();
 	await page.getByRole("button", { name: "Home Score", exact: true }).click();
 	await page.getByRole("combobox", { name: "Score animation", exact: true }).selectOption("rolling");
@@ -610,7 +623,7 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.getByRole("combobox", { name: "Font family", exact: true }).selectOption("poppins");
 	await page.getByRole("combobox", { name: "Font weight", exact: true }).selectOption("700");
 	await page.getByRole("button", { name: "Rendering area", exact: true }).click();
-	await page.getByRole("combobox", { name: "Element type", exact: true }).selectOption("container");
+	await chooseElementType(page, "Container");
 	await page.getByRole("button", { name: "Add element", exact: true }).click();
 	await page.getByLabel("Layer name", { exact: true }).fill("Flow proof");
 	await page.getByLabel("Layer name", { exact: true }).press("Enter");
@@ -623,7 +636,7 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.getByRole("combobox", { name: "Layout mode", exact: true }).selectOption("row");
 	await page.getByLabel("Gap", { exact: true }).fill("8");
 	await page.getByLabel("Gap", { exact: true }).press("Enter");
-	await page.getByRole("combobox", { name: "Element type", exact: true }).selectOption("rectangle");
+	await chooseElementType(page, "Rectangle");
 	await page.getByRole("button", { name: "Add element", exact: true }).click();
 	await page.getByRole("combobox", { name: "width sizing", exact: true }).selectOption("fill");
 	await page.getByRole("combobox", { name: "width sizing", exact: true }).selectOption("fixed");
@@ -641,7 +654,7 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.getByRole("combobox", { name: "height sizing", exact: true }).selectOption("fill");
 	await page.getByRole("button", { name: "Flow proof", exact: true }).click();
 	await page.getByRole("combobox", { name: "Layout mode", exact: true }).selectOption("free");
-	await page.getByRole("combobox", { name: "Element type", exact: true }).selectOption("text");
+	await chooseElementType(page, "Text");
 	await page.getByRole("button", { name: "Add element", exact: true }).click();
 	await page.getByLabel("Static text", { exact: true }).fill("Line one\n\nLine two\n");
 	await page.getByLabel("Static text", { exact: true }).press("Control+Enter");
