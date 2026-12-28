@@ -382,7 +382,7 @@ an actionable error and leave the draft unchanged:
 ### Workspace defaults
 
 Default window is 1280 x 800, minimum 1000 x 640, with resizable Layers and
-Properties sidebars initially 240 and 300 pixels. They share the remaining
+Properties sidebars initially 300 pixels each. They share the remaining
 workspace without affecting logical output dimensions. Default preview is
 **Sample**. Start with Fit; preserve viewport only for the current window session.
 

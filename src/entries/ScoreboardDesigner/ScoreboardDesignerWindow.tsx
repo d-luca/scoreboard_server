@@ -562,6 +562,22 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		saved && library && library.entries.find((entry) => entry.id === saved.id)?.revision !== saved.revision;
 	const protectedSource = saved && published?.kind === "custom" && published.sourceId === saved.id;
 	const blocked = library?.storageStatus.state === "blocked";
+	const ribbonDisabledReason = busy
+		? "Wait for the current operation to finish."
+		: modal
+			? "Finish or cancel the open dialog first."
+			: !library
+				? "Load the layout library first."
+				: undefined;
+	const applyDisabledReason =
+		ribbonDisabledReason ??
+		(blocked
+			? "Resolve the layout storage error before applying."
+			: stale
+				? "The saved layout changed or was deleted. Reload the library before applying."
+				: dirty || pendingCount > 0
+					? "Save or discard your unsaved changes before applying."
+					: undefined);
 	const inputs = useMemo(
 		() =>
 			mode === "Live"
@@ -671,7 +687,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 							)}
 						</fieldset>
 					</div>
-					<DesignerRibbon disabled={busy || !library || Boolean(modal)}>
+					<DesignerRibbon disabled={Boolean(ribbonDisabledReason)}>
 						<RibbonGroup label="Create">
 							<RibbonButton icon="blank" onClick={() => request(() => install(newDraft("blank")))}>
 								New Blank
@@ -709,13 +725,8 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 							<RibbonButton
 								icon="apply"
 								variant="default"
-								disabled={busy || (draft !== null && dirty) || pendingCount > 0 || blocked || Boolean(stale)}
+								disabledReason={applyDisabledReason}
 								onClick={startApply}
-								title={
-									draft !== null && dirty
-										? "Save the current draft before applying it."
-										: "Publish the selected saved layout to live output."
-								}
 							>
 								Apply
 							</RibbonButton>

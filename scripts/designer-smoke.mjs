@@ -9,6 +9,16 @@ export async function chooseElementType(page, name) {
 	await page.getByRole("option", { name, exact: true }).click();
 }
 
+function ribbonTooltip(button) {
+	return button.evaluate((element) => {
+		const { x, y, width, height } = element.getBoundingClientRect();
+		return document
+			.elementFromPoint(x + width / 2, y + height / 2)
+			?.closest("[title]")
+			?.getAttribute("title");
+	});
+}
+
 export async function checkDesignerFooter(page) {
 	const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
 	const footer = page.locator(".designer-footer");
@@ -317,8 +327,12 @@ export async function checkDesignerWorkflow(page, url) {
 		"Duplicate",
 		"Delete",
 		"Reload",
-	])
-		await commands.getByRole("button", { name, exact: true }).waitFor({ state: "visible" });
+	]) {
+		const command = commands.getByRole("button", { name, exact: true });
+		await command.waitFor({ state: "visible" });
+		if (!(await ribbonTooltip(command)))
+			throw new Error(`${name} did not expose a tooltip at its hover target.`);
+	}
 	const workspace = page.getByLabel("Layout workspace", { exact: true });
 	const expandedWorkspace = await workspace.boundingBox();
 	await collapse.click();
@@ -350,6 +364,17 @@ export async function checkDesignerWorkflow(page, url) {
 			throw new Error(`Hovering ${name} did not show a steady outline immediately.`);
 	}
 	await commands.getByRole("button", { name: "New Starter", exact: true }).click();
+	const layers = page.getByRole("complementary", { name: "Layers", exact: true });
+	await layers.getByRole("button", { name: "Period Number", exact: true }).waitFor();
+	const clippedLabels = await layers
+		.locator(".designer-tree .designer-element-label > span")
+		.evaluateAll((labels) =>
+			labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
+		);
+	if (clippedLabels.length)
+		throw new Error(`The default Layers sidebar clips starter content: ${clippedLabels.join(", ")}.`);
+	if (await layers.evaluate((sidebar) => sidebar.scrollWidth > sidebar.clientWidth))
+		throw new Error("The starter layers require horizontal scrolling at the default sidebar width.");
 	const selectStyles = await page
 		.getByRole("combobox", { name: "Selected Layout", exact: true })
 		.evaluate((select) => {
@@ -401,6 +426,8 @@ export async function checkDesignerWorkflow(page, url) {
 		throw new Error("Save did not persist the picked Background color and original opacity.");
 	const applyButton = page.getByRole("button", { name: "Apply", exact: true });
 	if (await applyButton.isDisabled()) throw new Error("A clean saved layout should be applicable.");
+	if ((await ribbonTooltip(applyButton)) !== "Publish the selected saved layout to live output.")
+		throw new Error("Enabled Apply did not show its action without a disabled reason.");
 	await applyButton.click();
 	const applyDialog = page.getByRole("dialog");
 	const applyDetails = await applyDialog.textContent();
@@ -564,6 +591,8 @@ export async function checkDesignerWorkflow(page, url) {
 	if ((await page.locator(".designer-scene").evaluate((scene) => scene.style.height)) !== "100px")
 		throw new Error("Stepping a number did not update the preview before blur.");
 	if (!(await applyButton.isDisabled())) throw new Error("Apply remained enabled for an unsaved draft.");
+	if (!(await ribbonTooltip(applyButton))?.includes("Save or discard your unsaved changes"))
+		throw new Error("Disabled Apply did not explain that the draft had unsaved changes.");
 	await page.evaluate(() => {
 		window.__DESIGNER_SMOKE__.failNext = { code: "storage-io", message: "Injected disk failure" };
 	});
@@ -583,6 +612,11 @@ export async function checkDesignerWorkflow(page, url) {
 	);
 	if (!(await page.getByRole("button", { name: "Save", exact: true }).isDisabled()))
 		throw new Error("A stale draft can still be saved.");
+	if (
+		!(await applyButton.isDisabled()) ||
+		!(await ribbonTooltip(applyButton))?.includes("Reload the library")
+	)
+		throw new Error("Apply did not explain that the stale layout must be reloaded.");
 	await page.getByRole("button", { name: "Reload", exact: true }).click();
 	await page.waitForFunction(
 		() => !document.querySelector(".designer-window")?.textContent.includes("Your draft is preserved"),

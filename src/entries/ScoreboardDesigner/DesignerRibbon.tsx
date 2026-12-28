@@ -14,21 +14,46 @@ const paths = {
 	reload: "M20 4v5h-5 M20 9a8 8 0 1 0 0 6",
 };
 
+const descriptions = {
+	blank: "Create a new layout with an empty canvas.",
+	starter: "Create a new layout from the starter template.",
+	undo: "Undo the last edit.",
+	redo: "Redo the last undone edit.",
+	save: "Save the current layout to the library without publishing it.",
+	apply: "Publish the selected saved layout to live output.",
+	rename: "Rename the selected saved layout.",
+	duplicate: "Create an unsaved copy of the selected saved layout.",
+	delete: "Delete the selected saved layout from the library.",
+	reload: "Refresh the layout library and reopen the selected saved layout.",
+} satisfies Record<keyof typeof paths, string>;
+
 export function RibbonButton({
 	icon,
 	variant = "ghost",
 	children,
+	disabledReason,
 	...props
-}: Pick<ButtonProps, "variant" | "disabled" | "onClick" | "title" | "children"> & {
+}: Pick<ButtonProps, "variant" | "disabled" | "onClick" | "children"> & {
 	icon: keyof typeof paths;
+	disabledReason?: string;
 }): JSX.Element {
+	const tooltip = disabledReason ? `${descriptions[icon]} ${disabledReason}` : descriptions[icon];
 	return (
-		<Button type="button" className="designer-ribbon-action transition-none" variant={variant} {...props}>
-			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
-				<path d={paths[icon]} strokeLinecap="round" strokeLinejoin="round" />
-			</svg>
-			{children}
-		</Button>
+		<div className="flex" title={tooltip}>
+			<Button
+				type="button"
+				className="designer-ribbon-action transition-none"
+				variant={variant}
+				aria-description={tooltip}
+				{...props}
+				disabled={props.disabled || Boolean(disabledReason)}
+			>
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+					<path d={paths[icon]} strokeLinecap="round" strokeLinejoin="round" />
+				</svg>
+				{children}
+			</Button>
+		</div>
 	);
 }
 
