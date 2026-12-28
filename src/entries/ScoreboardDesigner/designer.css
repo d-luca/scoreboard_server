@@ -419,7 +419,12 @@
 	border: 1px solid #6b7280;
 	border-radius: 8px;
 }
-.designer-modal p,
+.designer-modal p {
+	margin-top: 12px;
+}
 .designer-modal .designer-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
 	margin-top: 12px;
 }

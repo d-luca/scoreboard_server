@@ -471,7 +471,17 @@ export async function checkDesignerWorkflow(page, url) {
 
 	await page.getByLabel("Output width", { exact: true }).fill("");
 	await page.getByRole("button", { name: "New Blank", exact: true }).click();
-	await page.getByRole("dialog").getByRole("button", { name: "Save changes", exact: true }).click();
+	const guardDialog = page.getByRole("dialog", { name: "Unsaved layout changes" });
+	await guardDialog.waitFor();
+	const actionBoxes = await guardDialog.getByRole("button").evaluateAll((buttons) =>
+		buttons.map((button) => {
+			const { left, right } = button.getBoundingClientRect();
+			return { left, right };
+		}),
+	);
+	if (actionBoxes.length !== 3 || actionBoxes.slice(1).some(({ left }, i) => left - actionBoxes[i].right < 4))
+		throw new Error("The unsaved changes dialog did not leave space between its buttons.");
+	await guardDialog.getByRole("button", { name: "Save changes", exact: true }).click();
 	if (!(await page.getByRole("dialog").isVisible()))
 		throw new Error("Invalid input allowed guarded navigation.");
 	if (!(await page.getByRole("dialog").getByRole("alert").textContent()).includes("required"))
