@@ -55,9 +55,16 @@
 	flex: 1;
 	color: var(--color-text-tertiary);
 }
+.designer-preview-meta {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	margin-left: auto;
+}
 .designer-preview-help {
 	position: relative;
-	margin-left: auto;
+	flex-shrink: 0;
 }
 .designer-preview-help summary {
 	padding: 4px 0;
@@ -94,17 +101,18 @@
 	gap: 6px 16px;
 	padding: 6px 14px;
 }
-.designer-title,
+.designer-layout-status,
 .designer-layout-controls {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
 	gap: 8px;
 }
-.designer-title span {
+.designer-layout-status span {
 	border: 1px solid var(--color-border-tertiary);
 	border-radius: 4px;
 	padding: 2px 6px;
+	overflow-wrap: anywhere;
 }
 .designer-layout-controls {
 	gap: 16px;

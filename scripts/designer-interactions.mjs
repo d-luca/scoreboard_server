@@ -30,7 +30,7 @@ export async function checkDesignerInteractions(page, url) {
 	const save = async () => {
 		await button("Save").click();
 		await page.waitForFunction(() =>
-			document.querySelector(".designer-title")?.textContent.includes("Saved"),
+			document.querySelector(".designer-layout-status")?.textContent.includes("Saved · revision"),
 		);
 	};
 	const select = async (name) => button(name).click();

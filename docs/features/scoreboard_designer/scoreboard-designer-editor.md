@@ -19,7 +19,7 @@ match-control window.
 The proposed arrangement is:
 
 ```text
- [Saved / Modified / Published status]   Layout selector
+ Scoreboard Designer                     Selected Layout:
  New Blank / New Starter   Undo / Redo / Save   Apply
  Rename / Duplicate / Delete / Reload                     [^]
  --------------------------------------------------------------
@@ -33,7 +33,7 @@ The proposed arrangement is:
      Period number    |                       |
    ...                |                       |
  --------------------------------------------------------------
- Sample / Live preview       Grid / Snap       Zoom / Fit
+ Sample / Live preview   Saved / Modified / Published status   Help & shortcuts
 ```
 
 This is an information-layout sketch, not a final pixel design. Initial
@@ -41,9 +41,9 @@ window/sidebar dimensions are specified in the approved workspace defaults below
 
 ### Header and library access
 
-The header identifies the selected saved layout and whether the draft is dirty,
-whether it is the published source, and whether saved appearance changes are
-still unapplied.
+The header identifies the selected layout. The footer shows whether the draft
+is saved or modified, which layout revision is published, and whether saved
+appearance changes are still unapplied.
 
 One ribbon groups New Blank, New Starter, Undo, Redo, Save, Apply, Rename,
 Duplicate, Delete and Reload. Each command has an icon and a visible label.

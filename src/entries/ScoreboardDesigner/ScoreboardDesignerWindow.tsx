@@ -619,35 +619,12 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 			>
 				<header className="designer-header">
 					<div className="designer-header-summary">
-						<div className="designer-title">
-							<h1>Scoreboard Designer</h1>
-							<span>
-								{draft
-									? dirty
-										? "Modified / unsaved"
-										: `Saved · revision ${saved?.revision}`
-									: "Classic · protected"}
-							</span>
-							<span>
-								{published?.kind === "custom"
-									? `Published: ${published.sourceName} · revision ${published.sourceRevision}`
-									: "Published: Classic"}
-							</span>
-							{saved && published && (
-								<span>
-									{hasUnappliedAppearance(saved, published)
-										? "Saved appearance not applied"
-										: "Saved appearance matches publication"}
-								</span>
-							)}
-							{protectedSource && <span>Selected layout is the published source</span>}
-							{draft && saved && draft.name !== saved.name && <span>Draft name: {draft.name}</span>}
-						</div>
+						<h1>Scoreboard Designer</h1>
 						<fieldset className="designer-layout-controls" disabled={busy || !library || Boolean(modal)}>
 							<label>
-								Layout{" "}
+								Selected Layout:{" "}
 								<select
-									aria-label="Layout"
+									aria-label="Selected Layout"
 									value={draft ? (saved?.id ?? "draft") : "classic"}
 									onChange={(event) => {
 										const id = event.target.value;
@@ -904,19 +881,39 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 								? `Read-only match values${liveError ? ` · ${liveError}` : ""}`
 								: "Preview only · match unchanged"}
 						</span>
-						<details className="designer-preview-help">
-							<summary>Help &amp; shortcuts</summary>
-							<div>
-								<p>
-									Preview only. Save never publishes or changes the match. Apply publishes the selected saved
-									layout without changing match state.
-								</p>
-								<p>
-									Drag/resize Free children; drag Row/Column children to reorder. Space or middle-drag pans.
-									Ctrl+S saves; Ctrl+Z / Ctrl+Shift+Z undo/redo. Arrows nudge 1px; Shift+arrows 10px.
-								</p>
+						<div className="designer-preview-meta">
+							<div className="designer-layout-status">
+								<span>
+									{draft
+										? dirty
+											? "Modified / unsaved"
+											: `Saved · revision ${saved?.revision}`
+										: "Classic · protected"}
+								</span>
+								<span>
+									{published?.kind === "custom"
+										? `Published: ${published.sourceName} · revision ${published.sourceRevision}`
+										: "Published: Classic"}
+								</span>
+								{saved && published && hasUnappliedAppearance(saved, published) && (
+									<span>Saved appearance not applied</span>
+								)}
+								{draft && saved && draft.name !== saved.name && <span>Draft name: {draft.name}</span>}
 							</div>
-						</details>
+							<details className="designer-preview-help">
+								<summary>Help &amp; shortcuts</summary>
+								<div>
+									<p>
+										Preview only. Save never publishes or changes the match. Apply publishes the selected
+										saved layout without changing match state.
+									</p>
+									<p>
+										Drag/resize Free children; drag Row/Column children to reorder. Space or middle-drag pans.
+										Ctrl+S saves; Ctrl+Z / Ctrl+Shift+Z undo/redo. Arrows nudge 1px; Shift+arrows 10px.
+									</p>
+								</div>
+							</details>
+						</div>
 					</div>
 					{mode === "Sample" && showSamples && (
 						<PendingEditsContext.Provider value={sampleEdits}>

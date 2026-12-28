@@ -18,6 +18,21 @@ export async function checkDesignerFooter(page) {
 			const collapsed = await footer.boundingBox();
 			if (collapsed.height > 56)
 				throw new Error(`Collapsed preview footer is too tall at ${width}px: ${collapsed.height}px.`);
+			const [statusBounds, helpBounds, editBounds] = await Promise.all([
+				footer.locator(".designer-layout-status").boundingBox(),
+				help.boundingBox(),
+				edit.boundingBox(),
+			]);
+			const verticalCenter = ({ y, height }) => y + height / 2;
+			if (
+				!statusBounds ||
+				!helpBounds ||
+				!editBounds ||
+				statusBounds.x + statusBounds.width > helpBounds.x ||
+				Math.abs(verticalCenter(statusBounds) - verticalCenter(helpBounds)) > 1 ||
+				Math.abs(verticalCenter(editBounds) - verticalCenter(helpBounds)) > 1
+			)
+				throw new Error(`Layout badges were not inline to the left of Help & shortcuts at ${width}px.`);
 			if ((await edit.getAttribute("aria-expanded")) !== "false")
 				throw new Error("Sample toggle did not expose its collapsed state.");
 			await help.press("Enter");
@@ -274,6 +289,9 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.evaluate(() => window.__DESIGNER_SMOKE__.reset());
 	await page.reload();
 	await checkDesignerFooter(page);
+	const footer = page.locator(".designer-footer");
+	await footer.getByText("Classic · protected", { exact: true }).waitFor();
+	await footer.getByText("Published: Classic", { exact: true }).waitFor();
 	const commands = page.getByRole("group", { name: "Designer commands", exact: true });
 	const collapse = page.getByRole("button", { name: "Collapse ribbon" });
 	const expand = page.getByRole("button", { name: "Expand ribbon" });
@@ -301,7 +319,7 @@ export async function checkDesignerWorkflow(page, url) {
 	const collapsedWorkspace = await workspace.boundingBox();
 	if (!expandedWorkspace || !collapsedWorkspace || collapsedWorkspace.height <= expandedWorkspace.height)
 		throw new Error("Collapsing the ribbon did not make more room for the workspace.");
-	if (!(await page.getByRole("combobox", { name: "Layout", exact: true }).isVisible()))
+	if (!(await page.getByRole("combobox", { name: "Selected Layout", exact: true }).isVisible()))
 		throw new Error("Collapsing the ribbon hid the layout selector.");
 
 	await expand.press("Enter");
@@ -324,7 +342,7 @@ export async function checkDesignerWorkflow(page, url) {
 	}
 	await commands.getByRole("button", { name: "New Starter", exact: true }).click();
 	const selectStyles = await page
-		.getByRole("combobox", { name: "Layout", exact: true })
+		.getByRole("combobox", { name: "Selected Layout", exact: true })
 		.evaluate((select) => {
 			const { backgroundColor, color, colorScheme } = getComputedStyle(select);
 			const option = getComputedStyle(select.selectedOptions[0]);
@@ -366,6 +384,7 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await page.waitForFunction(() => window.__DESIGNER_SMOKE__.read().entries.length === 1);
 	const first = await page.evaluate(() => window.__DESIGNER_SMOKE__.read().entries[0]);
+	await footer.getByText("Saved appearance not applied", { exact: true }).waitFor();
 	if (first.name !== "Broadcast test" || first.definition.root.width !== 800)
 		throw new Error("Save did not persist the layout name and edited geometry.");
 	const background = first.definition.root.background;
@@ -413,6 +432,20 @@ export async function checkDesignerWorkflow(page, url) {
 		afterApply.revision !== 1
 	)
 		throw new Error("Apply did not publish the exact saved snapshot.");
+	await footer
+		.getByText(`Saved · revision ${afterApply.selection.sourceRevision}`, { exact: true })
+		.waitFor();
+	await footer
+		.getByText(`Published: Broadcast test · revision ${afterApply.selection.sourceRevision}`, { exact: true })
+		.waitFor();
+	for (const text of [
+		"Saved appearance not applied",
+		"Saved appearance matches publication",
+		"Selected layout is the published source",
+	]) {
+		if (await page.getByText(text, { exact: true }).count())
+			throw new Error(`Unexpected status after publishing the selected layout: ${text}.`);
+	}
 
 	await page.getByRole("button", { name: "Rename", exact: true }).click();
 	await page.getByRole("dialog").getByLabel("Layout name", { exact: true }).fill("Broadcast renamed");
@@ -483,7 +516,7 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.getByRole("button", { name: "Duplicate", exact: true }).click();
 	if ((await page.evaluate(() => window.__DESIGNER_SMOKE__.read().entries.length)) !== 1)
 		throw new Error("Duplicate persisted before Save.");
-	await page.getByLabel("Layout", { exact: true }).selectOption("classic");
+	await page.getByLabel("Selected Layout", { exact: true }).selectOption("classic");
 	await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
 	await page.getByRole("button", { name: "Save", exact: true }).click();
 	await page.waitForFunction(() => window.__DESIGNER_SMOKE__.read().entries.length === 2);
@@ -503,7 +536,7 @@ export async function checkDesignerWorkflow(page, url) {
 	await confirmDelete.click();
 	await page.waitForFunction(() => window.__DESIGNER_SMOKE__.read().entries.length === 1);
 
-	await page.getByLabel("Layout", { exact: true }).selectOption(first.id);
+	await page.getByLabel("Selected Layout", { exact: true }).selectOption(first.id);
 	const outputHeight = page.getByRole("spinbutton", { name: "Output height", exact: true });
 	await outputHeight.fill("99");
 	await outputHeight.press("ArrowUp");
@@ -600,7 +633,7 @@ export async function checkDesignerWorkflow(page, url) {
 	await page.getByLabel("Static text", { exact: true }).fill("Line one\n\nLine two\n");
 	await page.getByLabel("Static text", { exact: true }).press("Control+Enter");
 	await page.getByRole("button", { name: "Save", exact: true }).click();
-	await page.waitForFunction(() => document.querySelector(".designer-title")?.textContent.includes("Saved"));
+	await footer.getByText(/^Saved · revision /).waitFor();
 	const styled = await page.evaluate(() => {
 		const root = window.__DESIGNER_SMOKE__.read().entries[0].definition.root;
 		const home = root.children[1].children.find((node) => node.binding === "home-score");
@@ -622,7 +655,7 @@ export async function checkDesignerWorkflow(page, url) {
 	)
 		throw new Error("Numeric/style/text inspector edits were not saved exactly.");
 	await page.reload();
-	await page.getByLabel("Layout", { exact: true }).selectOption(first.id);
+	await page.getByLabel("Selected Layout", { exact: true }).selectOption(first.id);
 	await page.getByRole("button", { name: "Flow proof", exact: true }).click();
 	await page.getByRole("combobox", { name: "Layout mode", exact: true }).selectOption("column");
 	await page.getByRole("button", { name: "Fill proof", exact: true }).click();
@@ -635,9 +668,9 @@ export async function checkDesignerWorkflow(page, url) {
 	if ((await page.getByLabel("Output height", { exact: true }).inputValue()) !== "100")
 		throw new Error("Reload did not reopen the saved definition.");
 	await page.getByLabel("Output width", { exact: true }).fill("900");
-	await page.getByLabel("Layout", { exact: true }).selectOption("classic");
+	await page.getByLabel("Selected Layout", { exact: true }).selectOption("classic");
 	await page.getByRole("dialog").getByRole("button", { name: "Save changes", exact: true }).click();
-	await page.getByLabel("Layout", { exact: true }).selectOption(first.id);
+	await page.getByLabel("Selected Layout", { exact: true }).selectOption(first.id);
 	if ((await page.getByLabel("Output width", { exact: true }).inputValue()) !== "900")
 		throw new Error("Guarded Save did not include pending input.");
 	await page.getByLabel("Output height", { exact: true }).fill("120");
@@ -660,7 +693,7 @@ export async function checkDesignerWorkflow(page, url) {
 		throw new Error("Cancelling a modal discarded the draft.");
 	await page.getByRole("button", { name: "Reload", exact: true }).click();
 	await page.getByRole("dialog").getByRole("button", { name: "Discard", exact: true }).click();
-	await page.waitForFunction(() => document.querySelector(".designer-title")?.textContent.includes("Saved"));
+	await footer.getByText(/^Saved · revision /).waitFor();
 
 	await applyButton.click();
 	await page.getByRole("dialog").getByRole("button", { name: "Confirm and apply", exact: true }).click();
@@ -684,7 +717,7 @@ export async function checkDesignerWorkflow(page, url) {
 		)) !== beforeNoOp
 	)
 		throw new Error("Reapplying the identical saved selection was not a no-op.");
-	await page.getByLabel("Layout", { exact: true }).selectOption("classic");
+	await page.getByLabel("Selected Layout", { exact: true }).selectOption("classic");
 	await applyButton.click();
 	const classicConfirmation = await page.getByRole("dialog").textContent();
 	if (!classicConfirmation.includes("Broadcast renamed") || !classicConfirmation.includes("622 × 80"))
