@@ -631,7 +631,15 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 			>
 				<header className="designer-header">
 					<div className="designer-header-summary">
-						<h1>Scoreboard Designer</h1>
+						<div className="designer-heading">
+							<h1>Scoreboard Designer</h1>
+							<span>
+								Current Published Layout:{" "}
+								{published?.kind === "custom"
+									? `${published.sourceName} · revision ${published.sourceRevision}`
+									: "Classic"}
+							</span>
+						</div>
 						<fieldset className="designer-layout-controls" disabled={busy || !library || Boolean(modal)}>
 							<label>
 								Selected Layout:{" "}
@@ -901,11 +909,6 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 											? "Modified / unsaved"
 											: `Saved · revision ${saved?.revision}`
 										: "Classic · protected"}
-								</span>
-								<span>
-									{published?.kind === "custom"
-										? `Published: ${published.sourceName} · revision ${published.sourceRevision}`
-										: "Published: Classic"}
 								</span>
 								{saved && published && hasUnappliedAppearance(saved, published) && (
 									<span>Saved appearance not applied</span>

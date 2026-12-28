@@ -296,8 +296,9 @@ export async function checkDesignerWorkflow(page, url) {
 	await checkDesignerFooter(page);
 	const footer = page.locator(".designer-footer");
 	const selectedLayout = page.getByRole("combobox", { name: "Selected Layout", exact: true });
+	const heading = page.locator(".designer-heading");
 	await footer.getByText("Classic · protected", { exact: true }).waitFor();
-	await footer.getByText("Published: Classic", { exact: true }).waitFor();
+	await heading.getByText("Current Published Layout: Classic", { exact: true }).waitFor();
 	if ((await selectedLayout.inputValue()) !== "classic")
 		throw new Error("The designer did not default to Classic when Classic was published.");
 	const commands = page.getByRole("group", { name: "Designer commands", exact: true });
@@ -443,8 +444,10 @@ export async function checkDesignerWorkflow(page, url) {
 	await footer
 		.getByText(`Saved · revision ${afterApply.selection.sourceRevision}`, { exact: true })
 		.waitFor();
-	await footer
-		.getByText(`Published: Broadcast test · revision ${afterApply.selection.sourceRevision}`, { exact: true })
+	await heading
+		.getByText(`Current Published Layout: Broadcast test · revision ${afterApply.selection.sourceRevision}`, {
+			exact: true,
+		})
 		.waitFor();
 	for (const text of [
 		"Saved appearance not applied",

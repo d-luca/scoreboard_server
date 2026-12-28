@@ -101,6 +101,7 @@
 	gap: 6px 16px;
 	padding: 6px 14px;
 }
+.designer-heading,
 .designer-layout-status,
 .designer-layout-controls {
 	display: flex;
@@ -108,7 +109,8 @@
 	flex-wrap: wrap;
 	gap: 8px;
 }
-.designer-layout-status span {
+.designer-heading > span,
+.designer-layout-status > span {
 	border: 1px solid var(--color-border-tertiary);
 	border-radius: 4px;
 	padding: 2px 6px;
