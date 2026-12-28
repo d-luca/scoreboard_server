@@ -249,7 +249,6 @@ export async function checkDesignerInteractions(page, url) {
 	await page.getByRole("dialog").getByRole("button", { name: "Discard", exact: true }).click();
 	await page.getByRole("dialog").waitFor({ state: "hidden" });
 	if ((await saved()).revision !== revision) throw new Error("Discard persisted the private draft.");
-	await page.getByRole("tab", { name: "Layout Library", exact: true }).click();
 	await button("Reload").click();
 	await page.getByRole("dialog").getByRole("button", { name: "Discard", exact: true }).click();
 	await select("Drag target");

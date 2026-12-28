@@ -20,8 +20,8 @@ The proposed arrangement is:
 
 ```text
  [Saved / Modified / Published status]   Layout selector
- Home | Layout Library                                   [^]
- Home: New Blank / New Starter   Undo / Redo / Save   Apply
+ New Blank / New Starter   Undo / Redo / Save   Apply
+ Rename / Duplicate / Delete / Reload                     [^]
  --------------------------------------------------------------
  Elements / Layers    | Workspace             | Properties
                       |                       |
@@ -45,18 +45,12 @@ The header identifies the selected saved layout and whether the draft is dirty,
 whether it is the published source, and whether saved appearance changes are
 still unapplied.
 
-The **Home** ribbon tab contains New Blank, New Starter, Undo, Redo, Save and
-Apply. **Layout Library** contains Rename, Duplicate, Delete and Reload. Each
-command has an icon and a visible label. Classic is selectable but protected
-from editing, deletion and duplication.
+One ribbon groups New Blank, New Starter, Undo, Redo, Save, Apply, Rename,
+Duplicate, Delete and Reload. Each command has an icon and a visible label.
+Classic is selectable but protected from editing, deletion and duplication.
 
-When the ribbon is collapsed, select a tab to show its commands temporarily
-without resizing the workspace. Click outside the ribbon or press Escape while
-it has focus to dismiss it. Double-click a tab to pin the ribbon open;
-double-click again to collapse it. The chevron and pin buttons offer the same
-controls. Tabs remain visible but none is selected when collapsed; layout
-selection and status stay visible. Left and Right arrow keys switch tabs
-when the tab strip has focus.
+The chevron button collapses or expands all commands together. Layout selection
+and status stay visible while the ribbon is collapsed.
 
 Keep Save and Apply visibly distinct. A Save button must not have a hidden
 publishing side effect.

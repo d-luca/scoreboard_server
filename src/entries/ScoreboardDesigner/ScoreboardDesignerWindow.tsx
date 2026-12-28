@@ -674,109 +674,98 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 							)}
 						</fieldset>
 					</div>
-					<DesignerRibbon
-						disabled={busy || !library || Boolean(modal)}
-						commands={{
-							Home: (
-								<>
-									<RibbonGroup label="Create">
-										<RibbonButton icon="blank" onClick={() => request(() => install(newDraft("blank")))}>
-											New Blank
-										</RibbonButton>
-										<RibbonButton icon="starter" onClick={() => request(() => install(newDraft("starter")))}>
-											New Starter
-										</RibbonButton>
-									</RibbonGroup>
-									<RibbonGroup label="Editing">
-										<RibbonButton
-											icon="undo"
-											disabled={!draft || (history.past.length === 0 && pendingCount === 0)}
-											onClick={() => navigateHistory("undo")}
-										>
-											Undo
-										</RibbonButton>
-										<RibbonButton
-											icon="redo"
-											disabled={!draft || history.future.length === 0}
-											onClick={() => navigateHistory("redo")}
-										>
-											Redo
-										</RibbonButton>
-										<RibbonButton
-											icon="save"
-											disabled={!draft || !dirty || blocked || Boolean(stale)}
-											onClick={() => {
-												void save();
-											}}
-										>
-											Save
-										</RibbonButton>
-									</RibbonGroup>
-									<RibbonGroup label="Live Output">
-										<RibbonButton
-											icon="apply"
-											variant="default"
-											disabled={
-												busy || (draft !== null && dirty) || pendingCount > 0 || blocked || Boolean(stale)
-											}
-											onClick={startApply}
-											title={
-												draft !== null && dirty
-													? "Save the current draft before applying it."
-													: "Publish the selected saved layout to live output."
-											}
-										>
-											Apply
-										</RibbonButton>
-									</RibbonGroup>
-								</>
-							),
-							"Layout Library": (
-								<RibbonGroup label="Manage Layouts">
-									<RibbonButton
-										icon="rename"
-										disabled={!saved || blocked}
-										onClick={() =>
-											request(() => {
-												const saved = current.current?.saved;
-												if (saved) setModal({ kind: "rename", saved });
-											})
-										}
-									>
-										Rename
-									</RibbonButton>
-									<RibbonButton
-										icon="duplicate"
-										disabled={!saved}
-										onClick={() => request(() => attempt(duplicate))}
-									>
-										Duplicate
-									</RibbonButton>
-									<RibbonButton
-										icon="delete"
-										variant="destructive"
-										disabled={!saved || Boolean(protectedSource) || blocked}
-										onClick={() => request(() => attempt(deleteLayout))}
-									>
-										Delete
-									</RibbonButton>
-									<RibbonButton
-										icon="reload"
-										onClick={() =>
-											request(() => {
-												void run(async () => {
-													await useLayoutsStore.getState().refresh();
-													selectLayout(current.current?.saved?.id ?? "classic");
-												});
-											})
-										}
-									>
-										Reload
-									</RibbonButton>
-								</RibbonGroup>
-							),
-						}}
-					/>
+					<DesignerRibbon disabled={busy || !library || Boolean(modal)}>
+						<RibbonGroup label="Create">
+							<RibbonButton icon="blank" onClick={() => request(() => install(newDraft("blank")))}>
+								New Blank
+							</RibbonButton>
+							<RibbonButton icon="starter" onClick={() => request(() => install(newDraft("starter")))}>
+								New Starter
+							</RibbonButton>
+						</RibbonGroup>
+						<RibbonGroup label="Editing">
+							<RibbonButton
+								icon="undo"
+								disabled={!draft || (history.past.length === 0 && pendingCount === 0)}
+								onClick={() => navigateHistory("undo")}
+							>
+								Undo
+							</RibbonButton>
+							<RibbonButton
+								icon="redo"
+								disabled={!draft || history.future.length === 0}
+								onClick={() => navigateHistory("redo")}
+							>
+								Redo
+							</RibbonButton>
+							<RibbonButton
+								icon="save"
+								disabled={!draft || !dirty || blocked || Boolean(stale)}
+								onClick={() => {
+									void save();
+								}}
+							>
+								Save
+							</RibbonButton>
+						</RibbonGroup>
+						<RibbonGroup label="Live Output">
+							<RibbonButton
+								icon="apply"
+								variant="default"
+								disabled={busy || (draft !== null && dirty) || pendingCount > 0 || blocked || Boolean(stale)}
+								onClick={startApply}
+								title={
+									draft !== null && dirty
+										? "Save the current draft before applying it."
+										: "Publish the selected saved layout to live output."
+								}
+							>
+								Apply
+							</RibbonButton>
+						</RibbonGroup>
+						<RibbonGroup label="Manage Layouts">
+							<RibbonButton
+								icon="rename"
+								disabled={!saved || blocked}
+								onClick={() =>
+									request(() => {
+										const saved = current.current?.saved;
+										if (saved) setModal({ kind: "rename", saved });
+									})
+								}
+							>
+								Rename
+							</RibbonButton>
+							<RibbonButton
+								icon="duplicate"
+								disabled={!saved}
+								onClick={() => request(() => attempt(duplicate))}
+							>
+								Duplicate
+							</RibbonButton>
+							<RibbonButton
+								icon="delete"
+								variant="destructive"
+								disabled={!saved || Boolean(protectedSource) || blocked}
+								onClick={() => request(() => attempt(deleteLayout))}
+							>
+								Delete
+							</RibbonButton>
+							<RibbonButton
+								icon="reload"
+								onClick={() =>
+									request(() => {
+										void run(async () => {
+											await useLayoutsStore.getState().refresh();
+											selectLayout(current.current?.saved?.id ?? "classic");
+										});
+									})
+								}
+							>
+								Reload
+							</RibbonButton>
+						</RibbonGroup>
+					</DesignerRibbon>
 				</header>
 				{!guardReady && (
 					<div className="designer-alert" role="status">

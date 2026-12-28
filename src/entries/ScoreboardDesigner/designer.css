@@ -119,64 +119,41 @@
 	margin: 0;
 }
 .designer-ribbon {
-	position: relative;
-}
-.designer-ribbon-bar {
-	display: flex;
-	align-items: stretch;
-	justify-content: space-between;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: start;
 	padding: 0 14px;
-	background: var(--color-background-primary);
+	background: var(--color-background-secondary);
 }
-.designer-ribbon-bar [role="tablist"] {
-	display: flex;
-	gap: 4px;
-}
-.designer-ribbon-bar button {
-	border-radius: 6px 6px 0 0;
+.designer-ribbon-toggle {
+	grid-area: 1 / 2;
+	display: grid;
+	width: 32px;
+	height: 28px;
+	place-items: center;
+	border-radius: 6px;
 	color: var(--color-text-tertiary);
 	cursor: pointer;
 }
-.designer-ribbon-bar button:hover {
+.designer-ribbon-toggle:hover {
 	background: var(--color-background-tertiary);
 	color: var(--color-text-primary);
 }
-.designer-ribbon-bar button:focus-visible {
+.designer-ribbon-toggle:focus-visible {
 	outline: 2px solid var(--color-primary-400);
 	outline-offset: -2px;
 }
-.designer-ribbon-bar [role="tab"] {
-	border-bottom: 2px solid transparent;
-	padding: 5px 13px;
-	font-weight: 600;
+.designer-ribbon > div {
+	grid-area: 1 / 1;
 }
-.designer-ribbon-bar [aria-selected="true"] {
-	border-color: var(--color-primary-400);
-	background: var(--color-background-secondary);
-	color: var(--color-text-primary);
-}
-.designer-ribbon-toggle {
-	display: grid;
-	width: 32px;
-	place-items: center;
-}
-.designer-ribbon-panel {
-	background: var(--color-background-secondary);
-}
-.designer-ribbon[data-mode="temporary"] .designer-ribbon-panel {
-	position: absolute;
-	inset: 100% 0 auto;
-	z-index: 1;
-	border-bottom: 1px solid var(--color-border-secondary);
-	box-shadow: 0 6px 12px rgb(0 0 0 / 35%);
-}
-.designer-ribbon-panel > fieldset,
+.designer-ribbon-commands,
 .designer-ribbon-actions {
 	display: flex;
 	gap: 4px;
 }
-.designer-ribbon-panel > fieldset {
-	padding: 5px 14px;
+.designer-ribbon-commands {
+	flex-wrap: wrap;
+	padding: 5px 0;
 }
 .designer-ribbon-group {
 	padding: 0 10px;
@@ -198,7 +175,6 @@
 .designer-ribbon-action:enabled:hover {
 	outline: 1px solid var(--color-primary-400);
 	outline-offset: -1px;
-	background-image: linear-gradient(rgb(255 255 255 / 12%), rgb(255 255 255 / 12%));
 	cursor: pointer;
 }
 .designer-ribbon-action svg {

@@ -1,8 +1,5 @@
-import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from "react";
+import { useId, useState, type JSX, type ReactNode } from "react";
 import { Button, type ButtonProps } from "../../components/ui/Button/Button";
-
-const tabs = ["Home", "Layout Library"] as const;
-type RibbonTab = (typeof tabs)[number];
 
 const paths = {
 	blank: "M5 3h9l5 5v13H5z M14 3v5h5",
@@ -26,7 +23,7 @@ export function RibbonButton({
 	icon: keyof typeof paths;
 }): JSX.Element {
 	return (
-		<Button type="button" className="designer-ribbon-action" variant={variant} {...props}>
+		<Button type="button" className="designer-ribbon-action transition-none" variant={variant} {...props}>
 			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
 				<path d={paths[icon]} strokeLinecap="round" strokeLinejoin="round" />
 			</svg>
@@ -47,139 +44,43 @@ export function RibbonGroup({ label, children }: { label: string; children: Reac
 }
 
 export function DesignerRibbon({
-	commands,
+	children,
 	disabled,
 }: {
-	commands: Record<RibbonTab, ReactNode>;
+	children: ReactNode;
 	disabled: boolean;
 }): JSX.Element {
 	const id = useId();
-	const ribbon = useRef<HTMLDivElement>(null);
-	const [active, setActive] = useState<RibbonTab>("Home");
-	const [mode, setMode] = useState<"pinned" | "collapsed" | "temporary">("pinned");
-	const activeIndex = tabs.indexOf(active);
-	const expanded = mode !== "collapsed";
-	const togglePinned = (): void => setMode((value) => (value === "pinned" ? "collapsed" : "pinned"));
-	const toggleLabel =
-		mode === "pinned" ? "Collapse ribbon" : mode === "temporary" ? "Pin ribbon open" : "Expand ribbon";
-
-	const selectTab = (tab: RibbonTab): void => {
-		setActive(tab);
-		setMode((value) => (value === "collapsed" ? "temporary" : value));
-	};
-
-	useEffect(() => {
-		if (mode !== "temporary") return;
-		const dismissOutside = (event: PointerEvent): void => {
-			if (event.target instanceof Node && !ribbon.current?.contains(event.target)) setMode("collapsed");
-		};
-		document.addEventListener("pointerdown", dismissOutside, true);
-		return () => document.removeEventListener("pointerdown", dismissOutside, true);
-	}, [mode]);
+	const [expanded, setExpanded] = useState(true);
+	const toggleLabel = expanded ? "Collapse ribbon" : "Expand ribbon";
 
 	return (
-		<div
-			ref={ribbon}
-			className="designer-ribbon"
-			data-mode={mode}
-			onBlur={(event) => {
-				if (
-					mode === "temporary" &&
-					event.relatedTarget instanceof Node &&
-					!event.currentTarget.contains(event.relatedTarget)
-				)
-					setMode("collapsed");
-			}}
-			onKeyDown={(event) => {
-				if (mode !== "temporary" || event.key !== "Escape") return;
-				event.preventDefault();
-				event.currentTarget.querySelector<HTMLButtonElement>('[role="tab"][aria-selected="true"]')?.focus();
-				setMode("collapsed");
-			}}
-		>
-			<div className="designer-ribbon-bar">
-				<div
-					role="tablist"
-					aria-label="Designer commands"
-					onKeyDown={(event) => {
-						let next: number;
-						switch (event.key) {
-							case "ArrowLeft":
-								next = (activeIndex - 1 + tabs.length) % tabs.length;
-								break;
-							case "ArrowRight":
-								next = (activeIndex + 1) % tabs.length;
-								break;
-							case "Home":
-								next = 0;
-								break;
-							case "End":
-								next = tabs.length - 1;
-								break;
-							default:
-								return;
-						}
-						event.preventDefault();
-						selectTab(tabs[next]);
-						event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-					}}
-				>
-					{tabs.map((tab, index) => (
-						<button
-							key={tab}
-							type="button"
-							role="tab"
-							id={`${id}-tab-${index}`}
-							aria-controls={`${id}-panel-${index}`}
-							aria-selected={expanded && tab === active}
-							tabIndex={tab === active ? 0 : -1}
-							onClick={() => selectTab(tab)}
-							onDoubleClick={togglePinned}
-							title="Double-click to collapse or pin the ribbon open"
-						>
-							{tab}
-						</button>
-					))}
-				</div>
-				<button
-					type="button"
-					className="designer-ribbon-toggle"
-					aria-label={toggleLabel}
-					title={toggleLabel}
-					aria-expanded={expanded}
-					aria-controls={`${id}-panel-${activeIndex}`}
-					onClick={togglePinned}
-				>
-					<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-						<path
-							d={
-								mode === "pinned"
-									? "m6 15 6-6 6 6"
-									: mode === "temporary"
-										? "M8 4h8l-1 6 3 3v2H6v-2l3-3z M12 15v5"
-										: "m6 9 6 6 6-6"
-							}
-							fill="none"
-							stroke="currentColor"
-							strokeWidth="2"
-							strokeLinecap="round"
-							strokeLinejoin="round"
-						/>
-					</svg>
-				</button>
+		<div className="designer-ribbon">
+			<button
+				type="button"
+				className="designer-ribbon-toggle"
+				aria-label={toggleLabel}
+				title={toggleLabel}
+				aria-expanded={expanded}
+				aria-controls={id}
+				onClick={() => setExpanded((value) => !value)}
+			>
+				<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+					<path
+						d={expanded ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"}
+						fill="none"
+						stroke="currentColor"
+						strokeWidth="2"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+					/>
+				</svg>
+			</button>
+			<div id={id} hidden={!expanded}>
+				<fieldset className="designer-ribbon-commands" aria-label="Designer commands" disabled={disabled}>
+					{children}
+				</fieldset>
 			</div>
-			{tabs.map((tab, index) => (
-				<div
-					key={tab}
-					role="tabpanel"
-					className="designer-ribbon-panel"
-					id={`${id}-panel-${index}`}
-					aria-labelledby={`${id}-tab-${index}`}
-					hidden={!expanded || tab !== active}
-				>
-					<fieldset disabled={disabled}>{commands[tab]}</fieldset>
-				</div>
-			))}
 		</div>
 	);
 }
