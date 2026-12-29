@@ -9,15 +9,13 @@ import {
 	isDirty,
 	newDraft,
 	openDraft,
-	isLocked,
-	parentOf,
 } from "../../features/scoreboardDesigner/draft";
 import { planApply } from "../../features/scoreboardDesigner/applyLayout";
-import { resolveLayout } from "../../lib/layouts/resolveLayout";
 import { DesignerDialogs, type Modal } from "./DesignerDialogs";
 import { DesignerHeader } from "./DesignerHeader";
 import { DesignerPreviewFooter } from "./DesignerPreviewFooter";
 import { DesignerWorkspace } from "./DesignerWorkspace";
+import { handleDesignerKeyDown } from "./designerShortcuts";
 import { useDesignerDraft } from "./useDesignerDraft";
 import { useDesignerCloseGuard } from "./useDesignerCloseGuard";
 import { useLayoutCommands } from "./useLayoutCommands";
@@ -242,54 +240,20 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		<PendingEditsContext.Provider value={edits}>
 			<div
 				className="designer-window"
-				onKeyDown={(event) => {
-					if (event.defaultPrevented || busy || modal) return;
-					const command = event.ctrlKey || event.metaKey;
-					if (command && event.key.toLowerCase() === "s") {
-						event.preventDefault();
-						if (draft && !blocked && !stale) void save();
-						return;
-					}
-					if (
-						event.target instanceof HTMLElement &&
-						event.target.closest("input, textarea, select, [contenteditable]")
-					)
-						return;
-					const currentDraft = getCurrent();
-					if (command && (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")) {
-						event.preventDefault();
-						navigateHistory(event.shiftKey || event.key.toLowerCase() === "y" ? "redo" : "undo");
-					} else if (event.key === "Delete" && currentDraft) {
-						event.preventDefault();
-						const id = currentDraft.selectedId;
-						if (id !== currentDraft.definition.root.id && !isLocked(currentDraft.definition, id)) remove(id);
-					} else if (event.key.startsWith("Arrow") && !command && !event.altKey && currentDraft) {
-						const node = findNode(currentDraft.definition.root, currentDraft.selectedId);
-						const parent = parentOf(currentDraft.definition.root, node.id);
-						if (
-							node.kind === "root" ||
-							!parent ||
-							isLocked(currentDraft.definition, node.id) ||
-							(parent.kind === "container" && parent.mode !== "free") ||
-							!resolveLayout(currentDraft.definition.root).nodes.some((item) => item.id === node.id)
-						)
-							return;
-						event.preventDefault();
-						const step = event.shiftKey ? 10 : 1;
-						const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
-						const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
-						change({
-							type: "update",
-							id: node.id,
-							update: (node) => {
-								if (node.kind !== "root") {
-									node.frame.x += dx;
-									node.frame.y += dy;
-								}
-							},
-						});
-					}
-				}}
+				onKeyDown={(event) =>
+					handleDesignerKeyDown(event, {
+						busy,
+						modalOpen: Boolean(modal),
+						hasDraft: draft !== null,
+						blocked: Boolean(blocked),
+						stale: Boolean(stale),
+						getCurrent,
+						save: () => void save(),
+						navigateHistory,
+						remove,
+						change,
+					})
+				}
 			>
 				<DesignerHeader
 					library={library}
