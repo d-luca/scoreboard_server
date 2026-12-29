@@ -3,13 +3,7 @@ import { Button } from "../../components/ui/Button/Button";
 import { layoutErrorMessage, useLayoutsStore } from "../../lib/stores/layoutsStore";
 import { useScoreboardStore } from "../../lib/stores/desktopScoreboardStore";
 import { PendingEditsContext } from "../../features/scoreboardDesigner/pendingEdits";
-import {
-	duplicateDraft,
-	findNode,
-	isDirty,
-	newDraft,
-	openDraft,
-} from "../../features/scoreboardDesigner/draft";
+import { findNode, isDirty, newDraft, openDraft } from "../../features/scoreboardDesigner/draft";
 import { planApply } from "../../features/scoreboardDesigner/applyLayout";
 import { DesignerDialogs, type Modal } from "./DesignerDialogs";
 import { DesignerHeader } from "./DesignerHeader";
@@ -61,6 +55,14 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		run,
 		save,
 		publish,
+		openLayout,
+		duplicateCurrent,
+		refreshLibrary,
+		renameLayout,
+		removeLayout,
+		recoverStorage,
+		getLibrary,
+		getRecoveryToken,
 	} = useLayoutCommands({
 		getCurrent,
 		install,
@@ -96,23 +98,6 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		install(currentDraft?.saved ? openDraft(currentDraft.saved) : null);
 		proceed();
 	};
-	const selectLayout = (id: string): void => {
-		if (id === "classic") {
-			install(null);
-			return;
-		}
-		const saved = useLayoutsStore.getState().library?.entries.find((entry) => entry.id === id);
-		if (!saved) throw new Error("This layout was removed. Reload the library.");
-		install(openDraft(saved));
-	};
-	const duplicate = (): void => {
-		const saved = getCurrent()?.saved;
-		if (!saved) throw new Error("Save this layout before duplicating it.");
-		const source = useLayoutsStore.getState().library?.entries.find((entry) => entry.id === saved.id);
-		if (!source || source.revision !== saved.revision)
-			throw new Error("The saved layout changed. Reload it before duplicating.");
-		install(duplicateDraft(source));
-	};
 	const deleteLayout = (): void => {
 		const saved = getCurrent()?.saved;
 		if (!saved) throw new Error("Only saved custom layouts can be deleted.");
@@ -122,7 +107,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 			message: `Delete "${saved.name}" from the library? This cannot be undone.`,
 			proceed: () => {
 				void run(async () => {
-					await useLayoutsStore.getState().remove(saved);
+					await removeLayout(saved);
 					setModal(null);
 					install(null);
 				});
@@ -131,7 +116,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 	};
 	const startApply = (): void => {
 		if (isInFlight()) return;
-		const library = useLayoutsStore.getState().library;
+		const library = getLibrary();
 		if (!library) {
 			report(new Error("Load the layout library before applying."));
 			return;
@@ -189,10 +174,10 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 					: undefined;
 			install(source ? openDraft(source) : null);
 		});
-		void useLayoutsStore.getState().refresh().catch(report);
+		void refreshLibrary().catch(report);
 		void useScoreboardStore.getState().connect();
 		return unsubscribe;
-	}, [hasSelection, install, report]);
+	}, [hasSelection, install, refreshLibrary, report]);
 
 	const {
 		closing,
@@ -271,7 +256,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 					protectedSource={Boolean(protectedSource)}
 					applyDisabledReason={applyDisabledReason}
 					ribbonDisabled={Boolean(ribbonDisabledReason)}
-					onSelectLayout={(id) => request(() => attempt(() => selectLayout(id)))}
+					onSelectLayout={(id) => request(() => attempt(() => openLayout(id)))}
 					onDraftNameCommit={(name) => apply({ type: "name", name })}
 					onNewBlank={() => request(() => install(newDraft("blank")))}
 					onNewStarter={() => request(() => install(newDraft("starter")))}
@@ -285,13 +270,13 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 							if (saved) setModal({ kind: "rename", saved });
 						})
 					}
-					onDuplicate={() => request(() => attempt(duplicate))}
+					onDuplicate={() => request(() => attempt(duplicateCurrent))}
 					onDelete={() => request(() => attempt(deleteLayout))}
 					onReload={() =>
 						request(() => {
 							void run(async () => {
-								await useLayoutsStore.getState().refresh();
-								selectLayout(getCurrent()?.saved?.id ?? "classic");
+								await refreshLibrary();
+								openLayout(getCurrent()?.saved?.id ?? "classic");
 							});
 						})
 					}
@@ -326,7 +311,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 								disabled={busy}
 								onClick={() =>
 									request(() => {
-										const token = useLayoutsStore.getState().library?.storageStatus.recoveryToken;
+										const token = getRecoveryToken();
 										if (!token) {
 											report(new Error("Reload storage status before recovery."));
 											return;
@@ -338,7 +323,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 												"Preserve the original in a backup and reset the library and published selection to Classic.",
 											proceed: () => {
 												void run(async () => {
-													await useLayoutsStore.getState().recover(token);
+													await recoverStorage(token);
 													install(null);
 													setModal(null);
 												});
@@ -358,7 +343,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 						<Button
 							type="button"
 							onClick={() => {
-								void useLayoutsStore.getState().refresh().catch(report);
+								void refreshLibrary().catch(report);
 							}}
 						>
 							Retry
@@ -424,7 +409,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 						onCancel={cancelModal}
 						onRename={(saved, name) => {
 							void run(async () => {
-								const renamed = await useLayoutsStore.getState().rename(saved, name);
+								const renamed = await renameLayout(saved, name);
 								install(openDraft(renamed));
 								setModal(null);
 							});
