@@ -2,22 +2,8 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from "react";
 import { Button } from "../../components/ui/Button/Button";
 import { Input } from "../../components/ui/Input/Input";
 import type { SavedLayout } from "../../bindings/SavedLayout";
-import type { SavedLayoutSelection } from "../../bindings/SavedLayoutSelection";
 import type { DesignerCloseRequest } from "../../bindings/DesignerCloseRequest";
-
-export type ApplyConfirmation = {
-	selection: SavedLayoutSelection;
-	sessionId: string;
-	expectedPublishedRevision: number;
-	expectedSavedRevision: number | null;
-	layoutId: string | null;
-	publishedName: string;
-	publishedWidth: number;
-	publishedHeight: number;
-	targetName: string;
-	targetWidth: number;
-	targetHeight: number;
-};
+import type { ApplyConfirmation } from "../../features/scoreboardDesigner/applyLayout";
 
 export type Modal =
 	| { kind: "guard"; proceed(): void }

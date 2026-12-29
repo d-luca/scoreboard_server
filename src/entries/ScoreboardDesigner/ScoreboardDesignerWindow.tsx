@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { Button } from "../../components/ui/Button/Button";
-import type { SavedLayoutSelection } from "../../bindings/SavedLayoutSelection";
 import type { DesignerCloseRequest } from "../../bindings/DesignerCloseRequest";
 import type { DesignerCloseDecision } from "../../bindings/DesignerCloseDecision";
 import { layoutErrorMessage, useLayoutsStore } from "../../lib/stores/layoutsStore";
@@ -9,28 +8,23 @@ import { PendingEditsContext } from "../../features/scoreboardDesigner/pendingEd
 import {
 	duplicateDraft,
 	findNode,
-	hasUnappliedAppearance,
 	isDirty,
 	newDraft,
 	openDraft,
 	isLocked,
 	parentOf,
-	validateDraft,
 } from "../../features/scoreboardDesigner/draft";
+import { planApply } from "../../features/scoreboardDesigner/applyLayout";
 import { connectDesignerLifecycle, designerLifecycle } from "../../features/scoreboardDesigner/lifecycle";
-import { FRAME_HEIGHT, FRAME_WIDTH } from "../../lib/scoreboardGeometry";
 import { resolveLayout } from "../../lib/layouts/resolveLayout";
-import { DesignerDialogs, type ApplyConfirmation, type Modal } from "./DesignerDialogs";
+import { DesignerDialogs, type Modal } from "./DesignerDialogs";
 import { DesignerHeader } from "./DesignerHeader";
 import { DesignerPreviewFooter } from "./DesignerPreviewFooter";
 import { DesignerWorkspace } from "./DesignerWorkspace";
 import { useDesignerDraft } from "./useDesignerDraft";
+import { useLayoutCommands } from "./useLayoutCommands";
 import { usePreviewData } from "./usePreviewData";
 import "./designer.css";
-
-function isRevisionConflict(error: unknown): boolean {
-	return typeof error === "object" && error !== null && "code" in error && error.code === "revision-conflict";
-}
 
 export function ScoreboardDesignerWindow(): JSX.Element {
 	const library = useLayoutsStore((store) => store.library);
@@ -38,10 +32,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 	const live = useScoreboardStore((store) => store.state);
 	const liveError = useScoreboardStore((store) => store.error);
 	const [error, setError] = useState<string | null>(null);
-	const [operationBusy, setBusy] = useState(false);
 	const [closing, setClosing] = useState(false);
-	const busy = operationBusy || closing;
-	const inFlight = useRef(false);
 	const nativeResolving = useRef(false);
 	const closeRequest = useRef<DesignerCloseRequest | null>(null);
 	const [guardReady, setGuardReady] = useState(false);
@@ -65,6 +56,31 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		navigateHistory,
 		clearPending,
 	} = useDesignerDraft({ report, clearError });
+	const onApplyStale = useCallback((message: string): void => {
+		setModal(null);
+		setError(message);
+	}, []);
+	const onApplyComplete = useCallback((): void => {
+		setModal(null);
+		clearError();
+	}, [clearError]);
+	const {
+		busy: operationBusy,
+		isInFlight,
+		run,
+		save,
+		publish,
+	} = useLayoutCommands({
+		getCurrent,
+		install,
+		endGesture,
+		edits,
+		report,
+		clearError,
+		onApplyStale,
+		onApplyComplete,
+	});
+	const busy = operationBusy || closing;
 	const { inputs, samples, setSamples, mode, setMode, showSamples, toggleSamples, sampleEdits } =
 		usePreviewData(live);
 
@@ -75,33 +91,8 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 			report(error);
 		}
 	};
-	const save = async (): Promise<boolean> => {
-		if (inFlight.current) return false;
-		endGesture(false);
-		inFlight.current = true;
-		setBusy(true);
-		try {
-			edits.flush();
-			const draft = getCurrent();
-			if (!draft) throw new Error("Classic cannot be saved as a custom definition.");
-			validateDraft(draft.definition);
-			const store = useLayoutsStore.getState();
-			const saved = draft.saved
-				? await store.save(draft.saved, draft.name, draft.definition)
-				: await store.create(draft.name, draft.definition);
-			install({ ...draft, name: saved.name, definition: structuredClone(saved.definition), saved });
-			clearError();
-			return true;
-		} catch (error) {
-			report(error);
-			return false;
-		} finally {
-			inFlight.current = false;
-			setBusy(false);
-		}
-	};
 	const request = (proceed: () => void): void => {
-		if (inFlight.current || modal) return;
+		if (isInFlight() || modal) return;
 		endGesture(false);
 		const currentDraft = getCurrent();
 		if ((currentDraft && isDirty(currentDraft)) || hasPendingEdits()) setModal({ kind: "guard", proceed });
@@ -114,20 +105,6 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		const currentDraft = getCurrent();
 		install(currentDraft?.saved ? openDraft(currentDraft.saved) : null);
 		proceed();
-	};
-	const run = async (operation: () => Promise<void>): Promise<void> => {
-		if (inFlight.current) return;
-		inFlight.current = true;
-		setBusy(true);
-		try {
-			await operation();
-			setError(null);
-		} catch (error) {
-			report(error);
-		} finally {
-			inFlight.current = false;
-			setBusy(false);
-		}
 	};
 	const selectLayout = (id: string): void => {
 		if (id === "classic") {
@@ -162,59 +139,8 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 			},
 		});
 	};
-	const publish = async (confirmation: ApplyConfirmation, revalidate: boolean): Promise<void> => {
-		if (inFlight.current) return;
-		inFlight.current = true;
-		setBusy(true);
-		try {
-			const store = useLayoutsStore.getState();
-			if (revalidate) {
-				await store.refresh();
-				const latest = useLayoutsStore.getState().library;
-				if (
-					!latest ||
-					latest.sessionId !== confirmation.sessionId ||
-					latest.published.sessionId !== confirmation.sessionId ||
-					latest.published.revision !== confirmation.expectedPublishedRevision
-				) {
-					setModal(null);
-					setError(
-						"The published layout changed while you were confirming. Review the current selection and apply again.",
-					);
-					return;
-				}
-				const latestSaved = confirmation.layoutId
-					? latest.entries.find((entry) => entry.id === confirmation.layoutId)
-					: null;
-				if (
-					confirmation.layoutId &&
-					(!latestSaved || latestSaved.revision !== confirmation.expectedSavedRevision)
-				) {
-					setModal(null);
-					setError(
-						"The saved layout changed while you were confirming. Reload it, then review and apply again.",
-					);
-					return;
-				}
-			}
-			await useLayoutsStore.getState().apply(confirmation.selection, confirmation.expectedPublishedRevision);
-			setModal(null);
-			setError(null);
-		} catch (error) {
-			report(error);
-			if (isRevisionConflict(error)) {
-				setModal(null);
-				setError(
-					"A layout revision changed before Apply completed. Reload the library, then review and confirm Apply again.",
-				);
-			}
-		} finally {
-			inFlight.current = false;
-			setBusy(false);
-		}
-	};
 	const startApply = (): void => {
-		if (inFlight.current) return;
+		if (isInFlight()) return;
 		const library = useLayoutsStore.getState().library;
 		if (!library) {
 			report(new Error("Load the layout library before applying."));
@@ -225,59 +151,24 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 			return;
 		}
 		const draft = getCurrent();
-		if (hasPendingEdits() || (draft && isDirty(draft))) {
+		if (hasPendingEdits()) {
 			report(new Error("Save or discard the current draft before applying it."));
 			return;
 		}
-
-		const saved = draft?.saved ?? null;
-		const latestSaved = saved ? library.entries.find((entry) => entry.id === saved.id) : null;
-		if (saved && (!latestSaved || latestSaved.revision !== saved.revision)) {
-			report(new Error("The saved layout is stale or was removed. Reload it before applying."));
-			return;
+		try {
+			const plan = planApply(draft, library);
+			if (plan.kind === "unchanged") {
+				clearError();
+				return;
+			}
+			if (plan.kind === "confirm") {
+				setModal({ kind: "apply", confirmation: plan.confirmation });
+				return;
+			}
+			void publish(plan.confirmation, false);
+		} catch (error) {
+			report(error);
 		}
-
-		const selection: SavedLayoutSelection = latestSaved
-			? { kind: "custom", id: latestSaved.id, expectedRevision: latestSaved.revision }
-			: { kind: "classic" };
-		const publication = library.published;
-		if (
-			selection.kind === "classic"
-				? publication.selection.kind === "classic"
-				: publication.selection.kind === "custom" &&
-					publication.selection.sourceId === latestSaved?.id &&
-					publication.selection.sourceRevision === latestSaved?.revision &&
-					publication.selection.sourceName === latestSaved?.name &&
-					JSON.stringify(publication.selection.root) === JSON.stringify(latestSaved?.definition.root)
-		) {
-			setError(null);
-			return;
-		}
-
-		const target = latestSaved;
-		const confirmation: ApplyConfirmation = {
-			selection,
-			sessionId: library.sessionId,
-			expectedPublishedRevision: publication.revision,
-			expectedSavedRevision: target?.revision ?? null,
-			layoutId: target?.id ?? null,
-			publishedName: publication.selection.kind === "custom" ? publication.selection.sourceName : "Classic",
-			publishedWidth:
-				publication.selection.kind === "custom" ? publication.selection.root.width : FRAME_WIDTH,
-			publishedHeight:
-				publication.selection.kind === "custom" ? publication.selection.root.height : FRAME_HEIGHT,
-			targetName: target?.name ?? "Classic",
-			targetWidth: target?.definition.root.width ?? FRAME_WIDTH,
-			targetHeight: target?.definition.root.height ?? FRAME_HEIGHT,
-		};
-		const changesAppearance = target
-			? hasUnappliedAppearance(target, publication.selection)
-			: publication.selection.kind !== "classic";
-		if (changesAppearance) {
-			setModal({ kind: "apply", confirmation });
-			return;
-		}
-		void publish(confirmation, false);
 	};
 	const remove = (id: string): void =>
 		attempt(() => {
@@ -342,14 +233,14 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 				setModal((modal) => (modal?.kind === "close" ? { kind: "close", request } : modal));
 			} else {
 				const currentDraft = getCurrent();
-				if (inFlight.current || (currentDraft && isDirty(currentDraft)) || hasPendingEdits()) {
+				if (isInFlight() || (currentDraft && isDirty(currentDraft)) || hasPendingEdits()) {
 					setModal({ kind: "close", request });
 				} else {
 					void resolveClose(request, "allow");
 				}
 			}
 		},
-		[endGesture, getCurrent, hasPendingEdits, resolveClose],
+		[endGesture, getCurrent, hasPendingEdits, isInFlight, resolveClose],
 	);
 	useEffect(() => {
 		let active = true;
