@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useState, type JSX } from "react";
 import { Button } from "../../components/ui/Button/Button";
-import type { DesignerCloseRequest } from "../../bindings/DesignerCloseRequest";
-import type { DesignerCloseDecision } from "../../bindings/DesignerCloseDecision";
 import { layoutErrorMessage, useLayoutsStore } from "../../lib/stores/layoutsStore";
 import { useScoreboardStore } from "../../lib/stores/desktopScoreboardStore";
 import { PendingEditsContext } from "../../features/scoreboardDesigner/pendingEdits";
@@ -15,13 +13,13 @@ import {
 	parentOf,
 } from "../../features/scoreboardDesigner/draft";
 import { planApply } from "../../features/scoreboardDesigner/applyLayout";
-import { connectDesignerLifecycle, designerLifecycle } from "../../features/scoreboardDesigner/lifecycle";
 import { resolveLayout } from "../../lib/layouts/resolveLayout";
 import { DesignerDialogs, type Modal } from "./DesignerDialogs";
 import { DesignerHeader } from "./DesignerHeader";
 import { DesignerPreviewFooter } from "./DesignerPreviewFooter";
 import { DesignerWorkspace } from "./DesignerWorkspace";
 import { useDesignerDraft } from "./useDesignerDraft";
+import { useDesignerCloseGuard } from "./useDesignerCloseGuard";
 import { useLayoutCommands } from "./useLayoutCommands";
 import { usePreviewData } from "./usePreviewData";
 import "./designer.css";
@@ -32,11 +30,6 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 	const live = useScoreboardStore((store) => store.state);
 	const liveError = useScoreboardStore((store) => store.error);
 	const [error, setError] = useState<string | null>(null);
-	const [closing, setClosing] = useState(false);
-	const nativeResolving = useRef(false);
-	const closeRequest = useRef<DesignerCloseRequest | null>(null);
-	const [guardReady, setGuardReady] = useState(false);
-	const [guardEpoch, setGuardEpoch] = useState(0);
 	const [modal, setModal] = useState<Modal | null>(null);
 	const report = useCallback((error: unknown): void => setError(layoutErrorMessage(error)), []);
 	const clearError = useCallback((): void => setError(null), []);
@@ -80,7 +73,6 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		onApplyStale,
 		onApplyComplete,
 	});
-	const busy = operationBusy || closing;
 	const { inputs, samples, setSamples, mode, setMode, showSamples, toggleSamples, sampleEdits } =
 		usePreviewData(live);
 
@@ -204,80 +196,21 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		return unsubscribe;
 	}, [hasSelection, install, report]);
 
-	const resolveClose = useCallback(
-		async (request: DesignerCloseRequest, decision: DesignerCloseDecision): Promise<void> => {
-			if (nativeResolving.current) return;
-			nativeResolving.current = true;
-			setClosing(true);
-			try {
-				await designerLifecycle.resolve(request.requestId, decision);
-				if (closeRequest.current?.requestId === request.requestId) {
-					closeRequest.current = null;
-					setModal((modal) => (modal?.kind === "close" ? null : modal));
-				}
-			} catch (error) {
-				report(error);
-			} finally {
-				nativeResolving.current = false;
-				setClosing(false);
-			}
-		},
-		[report],
-	);
-	const receiveClose = useCallback(
-		(request: DesignerCloseRequest): void => {
-			endGesture(false);
-			const previous = closeRequest.current;
-			closeRequest.current = request;
-			if (nativeResolving.current && previous?.requestId === request.requestId) {
-				setModal((modal) => (modal?.kind === "close" ? { kind: "close", request } : modal));
-			} else {
-				const currentDraft = getCurrent();
-				if (isInFlight() || (currentDraft && isDirty(currentDraft)) || hasPendingEdits()) {
-					setModal({ kind: "close", request });
-				} else {
-					void resolveClose(request, "allow");
-				}
-			}
-		},
-		[endGesture, getCurrent, hasPendingEdits, isInFlight, resolveClose],
-	);
-	useEffect(() => {
-		let active = true;
-		let stop: (() => void) | null = null;
-		void connectDesignerLifecycle(
-			designerLifecycle,
-			(request) => {
-				if (active) receiveClose(request);
-			},
-			(failure) => {
-				if (!active) return;
-				if (closeRequest.current?.requestId === failure.requestId) {
-					closeRequest.current = null;
-					setModal((modal) => (modal?.kind === "close" ? null : modal));
-				}
-				report(new Error(failure.message));
-			},
-		).then(
-			(unlisten) => {
-				if (active) {
-					stop = unlisten;
-					setGuardReady(true);
-				} else unlisten();
-			},
-			(error: unknown) => {
-				if (active) report(error);
-			},
-		);
-		return () => {
-			active = false;
-			stop?.();
-		};
-	}, [guardEpoch, receiveClose, report]);
-	const promptId = modal?.kind === "close" ? modal.request.requestId : null;
-	useEffect(() => {
-		if (promptId) void designerLifecycle.promptOpened(promptId).catch(report);
-	}, [promptId, report]);
+	const {
+		closing,
+		guardReady,
+		retry: retryCloseGuard,
+		resolveClose,
+	} = useDesignerCloseGuard({
+		modal,
+		setModal,
+		getCurrent,
+		hasPendingEdits,
+		isInFlight,
+		endGesture,
+		report,
+	});
+	const busy = operationBusy || closing;
 	const cancelModal = (): void => {
 		if (modal?.kind === "close") void resolveClose(modal.request, "cancel");
 		else setModal(null);
@@ -402,7 +335,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 				{!guardReady && (
 					<div className="designer-alert" role="status">
 						Initializing native close guard. Closing is blocked until the designer can respond.
-						<Button type="button" size="sm" onClick={() => setGuardEpoch((value) => value + 1)}>
+						<Button type="button" size="sm" onClick={retryCloseGuard}>
 							Retry close guard
 						</Button>
 					</div>
