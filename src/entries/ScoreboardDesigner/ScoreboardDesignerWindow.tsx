@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { Button } from "../../components/ui/Button/Button";
-import { Input } from "../../components/ui/Input/Input";
-import type { SavedLayout } from "../../bindings/SavedLayout";
 import type { SavedLayoutSelection } from "../../bindings/SavedLayoutSelection";
 import type { DesignerCloseRequest } from "../../bindings/DesignerCloseRequest";
 import type { DesignerCloseDecision } from "../../bindings/DesignerCloseDecision";
@@ -9,7 +7,6 @@ import type { LayoutRenderInputs } from "../../lib/layouts/bindings";
 import { inputsFromLiveState } from "../../lib/layouts/bindings";
 import { layoutErrorMessage, useLayoutsStore } from "../../lib/stores/layoutsStore";
 import { useScoreboardStore } from "../../lib/stores/desktopScoreboardStore";
-import { Choice, CommitField, NumberField } from "../../features/scoreboardDesigner/Fields";
 import { PendingEditsContext, type PendingEdits } from "../../features/scoreboardDesigner/pendingEdits";
 import {
 	draftReducer,
@@ -25,74 +22,18 @@ import {
 	type Draft,
 	type DraftAction,
 } from "../../features/scoreboardDesigner/draft";
-import { Inspector } from "../../features/scoreboardDesigner/Inspector";
-import { Layers } from "../../features/scoreboardDesigner/Layers";
-import { Preview } from "../../features/scoreboardDesigner/Preview";
 import { emptyHistory, remember, travel, type DraftHistory } from "../../features/scoreboardDesigner/history";
 import { connectDesignerLifecycle, designerLifecycle } from "../../features/scoreboardDesigner/lifecycle";
 import { FRAME_HEIGHT, FRAME_WIDTH } from "../../lib/scoreboardGeometry";
 import { resolveLayout } from "../../lib/layouts/resolveLayout";
-import { DesignerRibbon, RibbonButton, RibbonGroup } from "./DesignerRibbon";
+import { DesignerDialogs, type ApplyConfirmation, type Modal } from "./DesignerDialogs";
+import { DesignerHeader } from "./DesignerHeader";
+import { DesignerPreviewFooter, type PreviewMode } from "./DesignerPreviewFooter";
+import { DesignerWorkspace } from "./DesignerWorkspace";
 import "./designer.css";
-
-type ApplyConfirmation = {
-	selection: SavedLayoutSelection;
-	sessionId: string;
-	expectedPublishedRevision: number;
-	expectedSavedRevision: number | null;
-	layoutId: string | null;
-	publishedName: string;
-	publishedWidth: number;
-	publishedHeight: number;
-	targetName: string;
-	targetWidth: number;
-	targetHeight: number;
-};
-
-type Modal =
-	| { kind: "guard"; proceed(): void }
-	| { kind: "close"; request: DesignerCloseRequest }
-	| { kind: "rename"; saved: SavedLayout }
-	| { kind: "apply"; confirmation: ApplyConfirmation }
-	| { kind: "confirm"; title: string; message: string; proceed(): void };
 
 function isRevisionConflict(error: unknown): boolean {
 	return typeof error === "object" && error !== null && "code" in error && error.code === "revision-conflict";
-}
-
-function DesignerDialog({
-	children,
-	busy,
-	cancel,
-}: {
-	children: ReactNode;
-	busy: boolean;
-	cancel(): void;
-}): JSX.Element {
-	const dialog = useRef<HTMLDialogElement>(null);
-	useEffect(() => {
-		dialog.current?.showModal();
-	}, []);
-	return (
-		<dialog
-			ref={dialog}
-			className="designer-modal"
-			aria-labelledby="designer-dialog-title"
-			onCancel={(event) => {
-				event.preventDefault();
-				if (!busy) cancel();
-			}}
-			onKeyDown={(event) => {
-				if (event.key === "Escape") {
-					event.preventDefault();
-					event.stopPropagation();
-					if (!busy) cancel();
-				}
-			}}
-		>
-			{children}
-		</dialog>
-	);
 }
 
 const initialSamples: LayoutRenderInputs = {
@@ -106,42 +47,6 @@ const initialSamples: LayoutRenderInputs = {
 	homeColor: "#00FF00",
 	awayColor: "#FF0000",
 };
-
-function RenameDialog({
-	saved,
-	busy,
-	rename,
-	cancel,
-}: {
-	saved: SavedLayout;
-	busy: boolean;
-	rename(name: string): void;
-	cancel(): void;
-}): JSX.Element {
-	const [name, setName] = useState(saved.name);
-	return (
-		<form
-			onSubmit={(event) => {
-				event.preventDefault();
-				rename(name);
-			}}
-		>
-			<h2 id="designer-dialog-title">Rename saved layout</h2>
-			<label>
-				Layout name
-				<Input autoFocus value={name} onChange={(event) => setName(event.target.value)} />
-			</label>
-			<div className="designer-actions">
-				<Button type="submit" disabled={busy}>
-					Rename
-				</Button>
-				<Button type="button" disabled={busy} onClick={cancel}>
-					Cancel
-				</Button>
-			</div>
-		</form>
-	);
-}
 
 export function ScoreboardDesignerWindow(): JSX.Element {
 	const library = useLayoutsStore((store) => store.library);
@@ -167,7 +72,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 	const historyRef = useRef(history);
 	const gesture = useRef<Draft | null>(null);
 	const [samples, setSamples] = useState(initialSamples);
-	const [mode, setMode] = useState<"Sample" | "Live">("Sample");
+	const [mode, setMode] = useState<PreviewMode>("Sample");
 	const [showSamples, setShowSamples] = useState(false);
 
 	const edits = useMemo<PendingEdits>(
@@ -645,136 +550,47 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 					}
 				}}
 			>
-				<header className="designer-header">
-					<div className="designer-header-summary">
-						<div className="designer-heading">
-							<h1>Scoreboard Designer</h1>
-							<span>
-								Current Published Layout:{" "}
-								{published?.kind === "custom"
-									? `${published.sourceName} · revision ${published.sourceRevision}`
-									: "Classic"}
-							</span>
-						</div>
-						<fieldset className="designer-layout-controls" disabled={busy || !library || Boolean(modal)}>
-							<label>
-								Selected Layout:{" "}
-								<select
-									aria-label="Selected Layout"
-									value={draft ? (saved?.id ?? "draft") : "classic"}
-									onChange={(event) => {
-										const id = event.target.value;
-										request(() => attempt(() => selectLayout(id)));
-									}}
-								>
-									<option value="classic">Classic (protected)</option>
-									{draft && !saved && <option value="draft">{draft.name} (private draft)</option>}
-									{library?.entries.map((entry) => (
-										<option key={entry.id} value={entry.id}>
-											{entry.name}
-										</option>
-									))}
-								</select>
-							</label>
-							{draft && !saved && (
-								<CommitField
-									id="draft-name"
-									label="Layout name"
-									value={draft.name}
-									edits={edits}
-									onCommit={(name) => apply({ type: "name", name })}
-								/>
-							)}
-						</fieldset>
-					</div>
-					<DesignerRibbon disabled={Boolean(ribbonDisabledReason)}>
-						<RibbonGroup label="Create">
-							<RibbonButton icon="blank" onClick={() => request(() => install(newDraft("blank")))}>
-								New Blank
-							</RibbonButton>
-							<RibbonButton icon="starter" onClick={() => request(() => install(newDraft("starter")))}>
-								New Starter
-							</RibbonButton>
-						</RibbonGroup>
-						<RibbonGroup label="Editing">
-							<RibbonButton
-								icon="undo"
-								disabled={!draft || (history.past.length === 0 && pendingCount === 0)}
-								onClick={() => navigateHistory("undo")}
-							>
-								Undo
-							</RibbonButton>
-							<RibbonButton
-								icon="redo"
-								disabled={!draft || history.future.length === 0}
-								onClick={() => navigateHistory("redo")}
-							>
-								Redo
-							</RibbonButton>
-							<RibbonButton
-								icon="save"
-								disabled={!draft || !dirty || blocked || Boolean(stale)}
-								onClick={() => {
-									void save();
-								}}
-							>
-								Save
-							</RibbonButton>
-						</RibbonGroup>
-						<RibbonGroup label="Live Output">
-							<RibbonButton
-								icon="apply"
-								variant="default"
-								disabledReason={applyDisabledReason}
-								onClick={startApply}
-							>
-								Apply
-							</RibbonButton>
-						</RibbonGroup>
-						<RibbonGroup label="Manage Layouts">
-							<RibbonButton
-								icon="rename"
-								disabled={!saved || blocked}
-								onClick={() =>
-									request(() => {
-										const saved = current.current?.saved;
-										if (saved) setModal({ kind: "rename", saved });
-									})
-								}
-							>
-								Rename
-							</RibbonButton>
-							<RibbonButton
-								icon="duplicate"
-								disabled={!saved}
-								onClick={() => request(() => attempt(duplicate))}
-							>
-								Duplicate
-							</RibbonButton>
-							<RibbonButton
-								icon="delete"
-								variant="destructive"
-								disabled={!saved || Boolean(protectedSource) || blocked}
-								onClick={() => request(() => attempt(deleteLayout))}
-							>
-								Delete
-							</RibbonButton>
-							<RibbonButton
-								icon="reload"
-								onClick={() =>
-									request(() => {
-										void run(async () => {
-											await useLayoutsStore.getState().refresh();
-											selectLayout(current.current?.saved?.id ?? "classic");
-										});
-									})
-								}
-							>
-								Reload
-							</RibbonButton>
-						</RibbonGroup>
-					</DesignerRibbon>
-				</header>
+				<DesignerHeader
+					library={library}
+					draft={draft}
+					saved={saved}
+					published={published}
+					history={history}
+					edits={edits}
+					pendingCount={pendingCount}
+					dirty={dirty}
+					busy={busy}
+					modalOpen={Boolean(modal)}
+					blocked={blocked}
+					stale={Boolean(stale)}
+					protectedSource={Boolean(protectedSource)}
+					applyDisabledReason={applyDisabledReason}
+					ribbonDisabled={Boolean(ribbonDisabledReason)}
+					onSelectLayout={(id) => request(() => attempt(() => selectLayout(id)))}
+					onDraftNameCommit={(name) => apply({ type: "name", name })}
+					onNewBlank={() => request(() => install(newDraft("blank")))}
+					onNewStarter={() => request(() => install(newDraft("starter")))}
+					onUndo={() => navigateHistory("undo")}
+					onRedo={() => navigateHistory("redo")}
+					onSave={() => void save()}
+					onApply={startApply}
+					onRename={() =>
+						request(() => {
+							const saved = current.current?.saved;
+							if (saved) setModal({ kind: "rename", saved });
+						})
+					}
+					onDuplicate={() => request(() => attempt(duplicate))}
+					onDelete={() => request(() => attempt(deleteLayout))}
+					onReload={() =>
+						request(() => {
+							void run(async () => {
+								await useLayoutsStore.getState().refresh();
+								selectLayout(current.current?.saved?.id ?? "classic");
+							});
+						})
+					}
+				/>
 				{!guardReady && (
 					<div className="designer-alert" role="status">
 						Initializing native close guard. Closing is blocked until the designer can respond.
@@ -844,272 +660,85 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 						</Button>
 					</div>
 				) : (
-					<div className="designer-body">
-						<aside className="designer-sidebar designer-left" aria-label="Layers">
-							<fieldset disabled={busy || Boolean(modal)}>
-								{draft ? (
-									<Layers
-										draft={draft}
-										change={change}
-										select={(id) => change({ type: "select", id })}
-										remove={remove}
-									/>
-								) : (
-									<p>Classic cannot be edited, duplicated or deleted. Create a Blank or Starter layout.</p>
-								)}
-							</fieldset>
-						</aside>
-						<Preview
-							draft={draft}
-							inputs={inputs}
-							disabled={busy || Boolean(modal)}
-							editing={{
-								begin: (id) => {
-									edits.flush();
-									apply({ type: "select", id });
-									const draft = current.current;
-									if (!draft) throw new Error("Classic cannot be manipulated.");
-									gesture.current = draft;
-									return draft;
-								},
-								change: apply,
-								end: endGesture,
-								error: report,
-							}}
-						/>
-						<aside className="designer-sidebar designer-right" aria-label="Properties">
-							<fieldset disabled={busy || Boolean(modal)}>
-								{draft ? (
-									<Inspector key={draft.key} draft={draft} edits={edits} change={apply} />
-								) : (
-									<p>Classic output: 622 × 80. Protected built-in layout.</p>
-								)}
-							</fieldset>
-						</aside>
-					</div>
+					<DesignerWorkspace
+						draft={draft}
+						inputs={inputs}
+						disabled={busy || Boolean(modal)}
+						edits={edits}
+						change={apply}
+						remove={remove}
+						editing={{
+							begin: (id) => {
+								edits.flush();
+								apply({ type: "select", id });
+								const draft = current.current;
+								if (!draft) throw new Error("Classic cannot be manipulated.");
+								gesture.current = draft;
+								return draft;
+							},
+							change: apply,
+							end: endGesture,
+							error: report,
+						}}
+					/>
 				)}
-				<footer className="designer-footer">
-					<div className="designer-preview-toolbar">
-						<Choice
-							label="Preview data"
-							choices={["Sample", "Live"] as const}
-							value={mode}
-							onChange={(value) => setMode(value)}
-						/>
-						{mode === "Sample" && (
-							<Button
-								type="button"
-								size="sm"
-								aria-expanded={showSamples}
-								aria-controls="designer-samples"
-								onClick={() => setShowSamples((value) => !value)}
-							>
-								{showSamples ? "Hide" : "Edit"} sample data
-							</Button>
-						)}
-						<span className="designer-preview-status">
-							{mode === "Live"
-								? `Read-only match values${liveError ? ` · ${liveError}` : ""}`
-								: "Preview only · match unchanged"}
-						</span>
-						<div className="designer-preview-meta">
-							<div className="designer-layout-status">
-								<span>
-									{draft
-										? dirty
-											? "Modified / unsaved"
-											: `Saved · revision ${saved?.revision}`
-										: "Classic · protected"}
-								</span>
-								{saved && published && hasUnappliedAppearance(saved, published) && (
-									<span>Saved appearance not applied</span>
-								)}
-								{draft && saved && draft.name !== saved.name && <span>Draft name: {draft.name}</span>}
-							</div>
-							<details className="designer-preview-help">
-								<summary>Help &amp; shortcuts</summary>
-								<div>
-									<p>
-										Preview only. Save never publishes or changes the match. Apply publishes the selected
-										saved layout without changing match state.
-									</p>
-									<p>
-										Drag/resize Free children; drag Row/Column children to reorder. Space or middle-drag pans.
-										Ctrl+S saves; Ctrl+Z / Ctrl+Shift+Z undo/redo. Arrows nudge 1px; Shift+arrows 10px.
-									</p>
-								</div>
-							</details>
-						</div>
-					</div>
-					{mode === "Sample" && showSamples && (
-						<PendingEditsContext.Provider value={sampleEdits}>
-							<div id="designer-samples" className="designer-samples">
-								{(
-									[
-										["homeName", "Home name"],
-										["homeScore", "Home score"],
-										["homeColor", "Home color"],
-										["awayName", "Away name"],
-										["awayScore", "Away score"],
-										["awayColor", "Away color"],
-										["timerSeconds", "Timer (seconds)"],
-										["periodPrefix", "Period prefix"],
-										["periodNumber", "Period number"],
-									] as const
-								).map(([key, label]) => {
-									const value = samples[key];
-									return typeof value === "number" ? (
-										<NumberField
-											key={key}
-											id={`sample-${key}`}
-											label={label}
-											value={value}
-											edits={sampleEdits}
-											min={key === "periodNumber" ? 1 : 0}
-											max={999999}
-											integer
-											onCommit={(value) => setSamples((current) => ({ ...current, [key]: value }))}
-										/>
-									) : (
-										<CommitField
-											key={key}
-											id={`sample-${key}`}
-											label={label}
-											value={value}
-											edits={sampleEdits}
-											colorPicker={key === "homeColor" || key === "awayColor"}
-											onCommit={(value) => {
-												if ((key === "homeColor" || key === "awayColor") && !/^#[0-9a-f]{6}$/i.test(value))
-													throw new Error("Use #RRGGBB.");
-												setSamples((current) => ({ ...current, [key]: value }));
-											}}
-										/>
-									);
-								})}
-							</div>
-						</PendingEditsContext.Provider>
-					)}
-				</footer>
+				<DesignerPreviewFooter
+					draft={draft}
+					dirty={dirty}
+					saved={saved}
+					published={published}
+					mode={mode}
+					liveError={liveError}
+					showSamples={showSamples}
+					samples={samples}
+					sampleEdits={sampleEdits}
+					setMode={setMode}
+					toggleSamples={() => setShowSamples((value) => !value)}
+					setSamples={setSamples}
+				/>
 				{modal && (
-					<DesignerDialog busy={busy} cancel={cancelModal}>
-						{modal.kind === "guard" || modal.kind === "close" ? (
-							<>
-								<h2 id="designer-dialog-title">
-									{modal.kind === "close"
-										? modal.request.reason === "close-designer"
-											? "Close Scoreboard Designer?"
-											: "Close application?"
-										: "Unsaved layout changes"}
-								</h2>
-								<p>
-									Save your draft, discard it, or cancel navigation. Pending field edits count as unsaved
-									work.
-								</p>
-								<div className="designer-actions">
-									<Button
-										type="button"
-										disabled={busy || blocked}
-										onClick={() => {
-											if (
-												modal.kind === "close" &&
-												(!current.current || !isDirty(current.current)) &&
-												pending.size === 0
-											) {
-												void resolveClose(modal.request, "allow");
-												return;
-											}
-											void save().then((ok) => {
-												if (ok) {
-													if (modal.kind === "close") void resolveClose(modal.request, "allow");
-													else {
-														setModal(null);
-														modal.proceed();
-													}
-												}
-											});
-										}}
-									>
-										Save changes
-									</Button>
-									<Button
-										type="button"
-										disabled={busy}
-										onClick={() => {
-											if (modal.kind === "close") void resolveClose(modal.request, "allow");
-											else discard(modal.proceed);
-										}}
-									>
-										Discard
-									</Button>
-									<Button type="button" disabled={busy} onClick={cancelModal}>
-										Cancel
-									</Button>
-								</div>
-							</>
-						) : modal.kind === "rename" ? (
-							<RenameDialog
-								saved={modal.saved}
-								busy={busy}
-								cancel={() => setModal(null)}
-								rename={(name) => {
-									void run(async () => {
-										const saved = await useLayoutsStore.getState().rename(modal.saved, name);
-										install(openDraft(saved));
+					<DesignerDialogs
+						modal={modal}
+						busy={busy}
+						blocked={blocked}
+						error={error}
+						onSaveChanges={() => {
+							if (
+								modal.kind === "close" &&
+								(!current.current || !isDirty(current.current)) &&
+								pending.size === 0
+							) {
+								void resolveClose(modal.request, "allow");
+								return;
+							}
+							if (modal.kind !== "close" && modal.kind !== "guard") return;
+							void save().then((ok) => {
+								if (ok) {
+									if (modal.kind === "close") void resolveClose(modal.request, "allow");
+									else if (modal.kind === "guard") {
 										setModal(null);
-									});
-								}}
-							/>
-						) : modal.kind === "apply" ? (
-							<>
-								<h2 id="designer-dialog-title">Apply layout to live output?</h2>
-								<p>
-									Published: <strong>{modal.confirmation.publishedName}</strong> ·{" "}
-									{modal.confirmation.publishedWidth} × {modal.confirmation.publishedHeight}
-								</p>
-								<p>
-									New selection: <strong>{modal.confirmation.targetName}</strong> ·{" "}
-									{modal.confirmation.targetWidth} × {modal.confirmation.targetHeight}
-								</p>
-								<p>
-									{modal.confirmation.publishedWidth !== modal.confirmation.targetWidth ||
-									modal.confirmation.publishedHeight !== modal.confirmation.targetHeight
-										? "The OBS browser source dimensions will change. Update its width and height to match the new selection."
-										: "The OBS browser source dimensions will stay the same."}
-								</p>
-								<p>
-									Confirming publishes saved revision {modal.confirmation.expectedSavedRevision ?? "—"}{" "}
-									against published revision {modal.confirmation.expectedPublishedRevision}. If either changes
-									while you confirm, nothing will be published and you must review again.
-								</p>
-								<div className="designer-actions">
-									<Button
-										type="button"
-										disabled={busy}
-										onClick={() => void publish(modal.confirmation, true)}
-									>
-										Confirm and apply
-									</Button>
-									<Button type="button" disabled={busy} onClick={() => setModal(null)}>
-										Cancel
-									</Button>
-								</div>
-							</>
-						) : (
-							<>
-								<h2 id="designer-dialog-title">{modal.title}</h2>
-								<p>{modal.message}</p>
-								<div className="designer-actions">
-									<Button type="button" variant="destructive" disabled={busy} onClick={modal.proceed}>
-										Confirm
-									</Button>
-									<Button type="button" disabled={busy} onClick={() => setModal(null)}>
-										Cancel
-									</Button>
-								</div>
-							</>
-						)}
-						{error && <p role="alert">{error}</p>}
-					</DesignerDialog>
+										modal.proceed();
+									}
+								}
+							});
+						}}
+						onDiscard={() => {
+							if (modal.kind === "close") void resolveClose(modal.request, "allow");
+							else if (modal.kind === "guard") discard(modal.proceed);
+						}}
+						onCancel={cancelModal}
+						onRename={(saved, name) => {
+							void run(async () => {
+								const renamed = await useLayoutsStore.getState().rename(saved, name);
+								install(openDraft(renamed));
+								setModal(null);
+							});
+						}}
+						onApply={(confirmation) => void publish(confirmation, true)}
+						onConfirm={() => {
+							if (modal.kind === "confirm") modal.proceed();
+						}}
+					/>
 				)}
 			</div>
 		</PendingEditsContext.Provider>
