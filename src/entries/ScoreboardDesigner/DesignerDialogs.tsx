@@ -85,11 +85,6 @@ export function DesignerDialogs({
 							? "The OBS browser source dimensions will change. Update its width and height to match the new selection."
 							: "The OBS browser source dimensions will stay the same."}
 					</p>
-					<p>
-						Confirming publishes saved revision {modal.confirmation.expectedSavedRevision ?? "—"} against
-						published revision {modal.confirmation.expectedPublishedRevision}. If either changes while you
-						confirm, nothing will be published and you must review again.
-					</p>
 					<div className="designer-actions">
 						<Button type="button" disabled={busy} onClick={() => onApply(modal.confirmation)}>
 							Confirm and apply
