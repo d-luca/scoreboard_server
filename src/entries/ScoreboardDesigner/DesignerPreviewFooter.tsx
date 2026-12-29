@@ -6,8 +6,7 @@ import { PendingEditsContext, type PendingEdits } from "../../features/scoreboar
 import type { LayoutLibrarySnapshot } from "../../bindings/LayoutLibrarySnapshot";
 import type { SavedLayout } from "../../bindings/SavedLayout";
 import type { LayoutRenderInputs } from "../../lib/layouts/bindings";
-
-export type PreviewMode = "Sample" | "Live";
+import type { PreviewMode } from "./usePreviewData";
 
 type Props = {
 	draft: Draft | null;

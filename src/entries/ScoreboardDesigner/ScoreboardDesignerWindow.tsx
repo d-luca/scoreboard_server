@@ -1,15 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { Button } from "../../components/ui/Button/Button";
 import type { SavedLayoutSelection } from "../../bindings/SavedLayoutSelection";
 import type { DesignerCloseRequest } from "../../bindings/DesignerCloseRequest";
 import type { DesignerCloseDecision } from "../../bindings/DesignerCloseDecision";
-import type { LayoutRenderInputs } from "../../lib/layouts/bindings";
-import { inputsFromLiveState } from "../../lib/layouts/bindings";
 import { layoutErrorMessage, useLayoutsStore } from "../../lib/stores/layoutsStore";
 import { useScoreboardStore } from "../../lib/stores/desktopScoreboardStore";
-import { PendingEditsContext, type PendingEdits } from "../../features/scoreboardDesigner/pendingEdits";
+import { PendingEditsContext } from "../../features/scoreboardDesigner/pendingEdits";
 import {
-	draftReducer,
 	duplicateDraft,
 	findNode,
 	hasUnappliedAppearance,
@@ -19,45 +16,27 @@ import {
 	isLocked,
 	parentOf,
 	validateDraft,
-	type Draft,
-	type DraftAction,
 } from "../../features/scoreboardDesigner/draft";
-import { emptyHistory, remember, travel, type DraftHistory } from "../../features/scoreboardDesigner/history";
 import { connectDesignerLifecycle, designerLifecycle } from "../../features/scoreboardDesigner/lifecycle";
 import { FRAME_HEIGHT, FRAME_WIDTH } from "../../lib/scoreboardGeometry";
 import { resolveLayout } from "../../lib/layouts/resolveLayout";
 import { DesignerDialogs, type ApplyConfirmation, type Modal } from "./DesignerDialogs";
 import { DesignerHeader } from "./DesignerHeader";
-import { DesignerPreviewFooter, type PreviewMode } from "./DesignerPreviewFooter";
+import { DesignerPreviewFooter } from "./DesignerPreviewFooter";
 import { DesignerWorkspace } from "./DesignerWorkspace";
+import { useDesignerDraft } from "./useDesignerDraft";
+import { usePreviewData } from "./usePreviewData";
 import "./designer.css";
 
 function isRevisionConflict(error: unknown): boolean {
 	return typeof error === "object" && error !== null && "code" in error && error.code === "revision-conflict";
 }
 
-const initialSamples: LayoutRenderInputs = {
-	timerSeconds: 900,
-	periodPrefix: "PERIODO",
-	periodNumber: 1,
-	homeName: "HOME",
-	awayName: "AWAY",
-	homeScore: 0,
-	awayScore: 0,
-	homeColor: "#00FF00",
-	awayColor: "#FF0000",
-};
-
 export function ScoreboardDesignerWindow(): JSX.Element {
 	const library = useLayoutsStore((store) => store.library);
 	const storeError = useLayoutsStore((store) => store.error);
 	const live = useScoreboardStore((store) => store.state);
 	const liveError = useScoreboardStore((store) => store.error);
-	const [draft, setDraft] = useState<Draft | null>(null);
-	const current = useRef<Draft | null>(null);
-	const hasSelection = useRef(false);
-	const [pending] = useState(() => new Map<string, () => void>());
-	const [pendingCount, setPendingCount] = useState(0);
 	const [error, setError] = useState<string | null>(null);
 	const [operationBusy, setBusy] = useState(false);
 	const [closing, setClosing] = useState(false);
@@ -68,50 +47,27 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 	const [guardReady, setGuardReady] = useState(false);
 	const [guardEpoch, setGuardEpoch] = useState(0);
 	const [modal, setModal] = useState<Modal | null>(null);
-	const [history, setHistory] = useState<DraftHistory>(emptyHistory);
-	const historyRef = useRef(history);
-	const gesture = useRef<Draft | null>(null);
-	const [samples, setSamples] = useState(initialSamples);
-	const [mode, setMode] = useState<PreviewMode>("Sample");
-	const [showSamples, setShowSamples] = useState(false);
-
-	const edits = useMemo<PendingEdits>(
-		() => ({
-			stage: (id, commit) => {
-				if (commit) pending.set(id, commit);
-				else pending.delete(id);
-				setPendingCount(pending.size);
-			},
-			flush: () => {
-				for (const commit of [...pending.values()]) commit();
-			},
-		}),
-		[pending],
-	);
-	const install = useCallback((next: Draft | null): void => {
-		hasSelection.current = true;
-		if (next?.key !== current.current?.key) {
-			historyRef.current = emptyHistory();
-			setHistory(historyRef.current);
-			gesture.current = null;
-		}
-		current.current = next;
-		setDraft(next);
-	}, []);
-	const endGesture = useCallback(
-		(cancel: boolean): void => {
-			const before = gesture.current;
-			gesture.current = null;
-			if (!before || !current.current) return;
-			if (cancel) install(before);
-			else {
-				historyRef.current = remember(historyRef.current, before, current.current);
-				setHistory(historyRef.current);
-			}
-		},
-		[install],
-	);
 	const report = useCallback((error: unknown): void => setError(layoutErrorMessage(error)), []);
+	const clearError = useCallback((): void => setError(null), []);
+	const {
+		draft,
+		history,
+		edits,
+		pendingCount,
+		getCurrent,
+		hasSelection,
+		hasPendingEdits,
+		install,
+		endGesture,
+		apply,
+		change,
+		beginGesture,
+		navigateHistory,
+		clearPending,
+	} = useDesignerDraft({ report, clearError });
+	const { inputs, samples, setSamples, mode, setMode, showSamples, toggleSamples, sampleEdits } =
+		usePreviewData(live);
+
 	const attempt = (action: () => void): void => {
 		try {
 			action();
@@ -119,22 +75,6 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 			report(error);
 		}
 	};
-	const apply = (action: DraftAction): void => {
-		const currentDraft = current.current;
-		if (!currentDraft) throw new Error("Classic is protected. Create a custom layout to edit.");
-		const next = draftReducer(currentDraft, action);
-		if (!gesture.current && action.type !== "select") {
-			historyRef.current = remember(historyRef.current, currentDraft, next);
-			setHistory(historyRef.current);
-		}
-		install(next);
-		setError(null);
-	};
-	const change = (action: DraftAction): void =>
-		attempt(() => {
-			edits.flush();
-			apply(action);
-		});
 	const save = async (): Promise<boolean> => {
 		if (inFlight.current) return false;
 		endGesture(false);
@@ -142,7 +82,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		setBusy(true);
 		try {
 			edits.flush();
-			const draft = current.current;
+			const draft = getCurrent();
 			if (!draft) throw new Error("Classic cannot be saved as a custom definition.");
 			validateDraft(draft.definition);
 			const store = useLayoutsStore.getState();
@@ -150,7 +90,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 				? await store.save(draft.saved, draft.name, draft.definition)
 				: await store.create(draft.name, draft.definition);
 			install({ ...draft, name: saved.name, definition: structuredClone(saved.definition), saved });
-			setError(null);
+			clearError();
 			return true;
 		} catch (error) {
 			report(error);
@@ -163,16 +103,16 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 	const request = (proceed: () => void): void => {
 		if (inFlight.current || modal) return;
 		endGesture(false);
-		if ((current.current && isDirty(current.current)) || pending.size > 0)
-			setModal({ kind: "guard", proceed });
+		const currentDraft = getCurrent();
+		if ((currentDraft && isDirty(currentDraft)) || hasPendingEdits()) setModal({ kind: "guard", proceed });
 		else proceed();
 	};
 	const discard = (proceed: () => void): void => {
-		pending.clear();
-		setPendingCount(0);
+		clearPending();
 		setError(null);
 		setModal(null);
-		install(current.current?.saved ? openDraft(current.current.saved) : null);
+		const currentDraft = getCurrent();
+		install(currentDraft?.saved ? openDraft(currentDraft.saved) : null);
 		proceed();
 	};
 	const run = async (operation: () => Promise<void>): Promise<void> => {
@@ -199,7 +139,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		install(openDraft(saved));
 	};
 	const duplicate = (): void => {
-		const saved = current.current?.saved;
+		const saved = getCurrent()?.saved;
 		if (!saved) throw new Error("Save this layout before duplicating it.");
 		const source = useLayoutsStore.getState().library?.entries.find((entry) => entry.id === saved.id);
 		if (!source || source.revision !== saved.revision)
@@ -207,7 +147,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		install(duplicateDraft(source));
 	};
 	const deleteLayout = (): void => {
-		const saved = current.current?.saved;
+		const saved = getCurrent()?.saved;
 		if (!saved) throw new Error("Only saved custom layouts can be deleted.");
 		setModal({
 			kind: "confirm",
@@ -284,8 +224,8 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 			report(new Error(library.storageStatus.message ?? "Layout storage is blocked."));
 			return;
 		}
-		const draft = current.current;
-		if (pending.size > 0 || (draft && isDirty(draft))) {
+		const draft = getCurrent();
+		if (hasPendingEdits() || (draft && isDirty(draft))) {
 			report(new Error("Save or discard the current draft before applying it."));
 			return;
 		}
@@ -342,7 +282,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 	const remove = (id: string): void =>
 		attempt(() => {
 			edits.flush();
-			const draft = current.current;
+			const draft = getCurrent();
 			if (!draft) return;
 			const node = findNode(draft.definition.root, id);
 			if ("children" in node && node.children.length > 0) {
@@ -360,7 +300,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 
 	useEffect(() => {
 		const unsubscribe = useLayoutsStore.subscribe(({ library }) => {
-			if (hasSelection.current || !library) return;
+			if (hasSelection() || !library) return;
 			const published = library.published.selection;
 			const source =
 				published.kind === "custom"
@@ -371,7 +311,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		void useLayoutsStore.getState().refresh().catch(report);
 		void useScoreboardStore.getState().connect();
 		return unsubscribe;
-	}, [install, report]);
+	}, [hasSelection, install, report]);
 
 	const resolveClose = useCallback(
 		async (request: DesignerCloseRequest, decision: DesignerCloseDecision): Promise<void> => {
@@ -400,13 +340,16 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 			closeRequest.current = request;
 			if (nativeResolving.current && previous?.requestId === request.requestId) {
 				setModal((modal) => (modal?.kind === "close" ? { kind: "close", request } : modal));
-			} else if (inFlight.current || (current.current && isDirty(current.current)) || pending.size > 0) {
-				setModal({ kind: "close", request });
 			} else {
-				void resolveClose(request, "allow");
+				const currentDraft = getCurrent();
+				if (inFlight.current || (currentDraft && isDirty(currentDraft)) || hasPendingEdits()) {
+					setModal({ kind: "close", request });
+				} else {
+					void resolveClose(request, "allow");
+				}
 			}
 		},
-		[endGesture, pending, resolveClose],
+		[endGesture, getCurrent, hasPendingEdits, resolveClose],
 	);
 	useEffect(() => {
 		let active = true;
@@ -448,18 +391,6 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 		if (modal?.kind === "close") void resolveClose(modal.request, "cancel");
 		else setModal(null);
 	};
-	const navigateHistory = (direction: "undo" | "redo"): void =>
-		attempt(() => {
-			endGesture(false);
-			edits.flush();
-			const draft = current.current;
-			if (!draft) return;
-			const next = travel(historyRef.current, draft, direction);
-			historyRef.current = next.history;
-			setHistory(next.history);
-			install(next.draft);
-			setError(null);
-		});
 	const saved = draft?.saved;
 	const published = library?.published.selection;
 	const dirty = draft !== null && (isDirty(draft) || pendingCount > 0);
@@ -483,19 +414,6 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 				: dirty || pendingCount > 0
 					? "Save or discard your unsaved changes before applying."
 					: undefined);
-	const inputs = useMemo(
-		() =>
-			mode === "Live"
-				? inputsFromLiveState(live)
-				: {
-						...samples,
-						homeLogoId: live.teamHomeLogoId,
-						awayLogoId: live.teamAwayLogoId,
-					},
-		[mode, live, samples],
-	);
-	const sampleEdits = useMemo<PendingEdits>(() => ({ stage: () => undefined, flush: () => undefined }), []);
-
 	return (
 		<PendingEditsContext.Provider value={edits}>
 			<div
@@ -513,16 +431,15 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 						event.target.closest("input, textarea, select, [contenteditable]")
 					)
 						return;
+					const currentDraft = getCurrent();
 					if (command && (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")) {
 						event.preventDefault();
 						navigateHistory(event.shiftKey || event.key.toLowerCase() === "y" ? "redo" : "undo");
-					} else if (event.key === "Delete" && current.current) {
+					} else if (event.key === "Delete" && currentDraft) {
 						event.preventDefault();
-						const id = current.current.selectedId;
-						if (id !== current.current.definition.root.id && !isLocked(current.current.definition, id))
-							remove(id);
-					} else if (event.key.startsWith("Arrow") && !command && !event.altKey && current.current) {
-						const currentDraft = current.current;
+						const id = currentDraft.selectedId;
+						if (id !== currentDraft.definition.root.id && !isLocked(currentDraft.definition, id)) remove(id);
+					} else if (event.key.startsWith("Arrow") && !command && !event.altKey && currentDraft) {
 						const node = findNode(currentDraft.definition.root, currentDraft.selectedId);
 						const parent = parentOf(currentDraft.definition.root, node.id);
 						if (
@@ -576,7 +493,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 					onApply={startApply}
 					onRename={() =>
 						request(() => {
-							const saved = current.current?.saved;
+							const saved = getCurrent()?.saved;
 							if (saved) setModal({ kind: "rename", saved });
 						})
 					}
@@ -586,7 +503,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 						request(() => {
 							void run(async () => {
 								await useLayoutsStore.getState().refresh();
-								selectLayout(current.current?.saved?.id ?? "classic");
+								selectLayout(getCurrent()?.saved?.id ?? "classic");
 							});
 						})
 					}
@@ -668,14 +585,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 						change={apply}
 						remove={remove}
 						editing={{
-							begin: (id) => {
-								edits.flush();
-								apply({ type: "select", id });
-								const draft = current.current;
-								if (!draft) throw new Error("Classic cannot be manipulated.");
-								gesture.current = draft;
-								return draft;
-							},
+							begin: beginGesture,
 							change: apply,
 							end: endGesture,
 							error: report,
@@ -693,7 +603,7 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 					samples={samples}
 					sampleEdits={sampleEdits}
 					setMode={setMode}
-					toggleSamples={() => setShowSamples((value) => !value)}
+					toggleSamples={toggleSamples}
 					setSamples={setSamples}
 				/>
 				{modal && (
@@ -703,11 +613,8 @@ export function ScoreboardDesignerWindow(): JSX.Element {
 						blocked={blocked}
 						error={error}
 						onSaveChanges={() => {
-							if (
-								modal.kind === "close" &&
-								(!current.current || !isDirty(current.current)) &&
-								pending.size === 0
-							) {
+							const currentDraft = getCurrent();
+							if (modal.kind === "close" && (!currentDraft || !isDirty(currentDraft)) && !hasPendingEdits()) {
 								void resolveClose(modal.request, "allow");
 								return;
 							}
