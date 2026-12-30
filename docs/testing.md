@@ -171,8 +171,8 @@ Interactive OBS/native checks (automated P7 evidence does not replace these):
   reconnect the preview after Apply.
 - Apply Classic again and confirm the iframe bounds/instructions return to
   622 × 80. Verify `/value/*` and phone `/control` remain independent of layout.
-- In a custom layout, compare its per-score animation setting with the global
-  Classic/single-value animation setting.
+- Check that the global animation setting affects Classic but not a custom
+  layout's per-score animation, and that `/value/*` score pages stay static.
 
 ### Designer workflows (P5)
 
@@ -378,7 +378,7 @@ available, so build each fixture in the designer:
 - _Full-frame_: Blank, root 1920×1080; _portrait_: Blank, root 1080×1920. Add a
   Row with the clock and both scores, and a Free label near the bottom-right.
 - _Long text_: a fixed 120-pixel container holding a team-name value and a
-  long static label; set a long team name in the main window.
+  long static label; set a long team name in Settings → Scoreboard.
 - _Hidden flow child_: a Row with home name, home score and away score; hide
   the middle child.
 - _Independent animations_: home score Rolling, away score None.
@@ -459,8 +459,11 @@ Run before a release (see [build-release.md](build-release.md#release-checklist)
 
 - [ ] Scores never go below 0; half never below 1.
 - [ ] Stop zeroes the timer; Pause keeps the value.
-- [ ] Reset clears scores, half and timer but keeps team names, colors, prefix and
-      loadouts.
+- [ ] Reset Scoreboard asks for confirmation even while paused. Cancel leaves the
+      match unchanged; confirming clears scores and timer, returns the half to 1,
+      and keeps team names, colors, logos, prefix and loadouts.
+- [ ] Reset Timer and the three timer preset buttons ask for confirmation only
+      while the timer is running.
 - [ ] In countdown, a timer at 0 disables Start and Reset.
 - [ ] Defaults: loadouts 900 / 2700 / 1200 s, half prefix `PERIODO`, colors `#00ff00` /
       `#ff0000`.
@@ -487,8 +490,10 @@ Run before a release (see [build-release.md](build-release.md#release-checklist)
 ### Presets
 
 - [ ] Create, rename and delete team and match presets; deleting a referenced team fails.
-- [ ] Loading a fixture sets both team names and colors, leaves score, half and timer
-      untouched, and survives a restart and a Reset.
+- [ ] Loading a fixture sets both team names, colors and logos, leaves score, half
+      and timer untouched, and survives a restart and a Reset. A team without a
+      logo clears that side's active logo.
+- [ ] Deleting a team group moves its teams to Ungrouped without breaking fixtures.
 - [ ] The `Presets` menu updates after every change.
 
 ### Recording and video
@@ -500,6 +505,9 @@ Run before a release (see [build-release.md](build-release.md#release-checklist)
       saved revision still exists; otherwise it selects Classic.
 - [ ] Select a custom layout and verify recorded names, colours and period prefix are
       used without changing live output.
+- [ ] Export a recording that contains a team logo using a saved layout with the
+      corresponding logo element. The export uses the embedded logo even if the
+      active team now has a different logo.
 - [ ] Odd custom root dimensions scale uniformly and add only transparent right/bottom
       padding; displayed dimensions match the final even output.
 - [ ] 1920×1080 uses four-frame batches; landscape/portrait 4K uses one frame per batch.

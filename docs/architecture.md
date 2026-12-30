@@ -1,7 +1,7 @@
 # Architecture
 
 Scoreboard Server is a desktop app for live sports streaming. It keeps one authoritative
-**match state** (team names, colors, scores, timer, period) and publishes it to:
+**match state** (team names, colors, logos, scores, timer, period) and publishes it to:
 
 1. the **desktop control UI**, where the operator drives the match;
 2. an **HTTP/WebSocket server on the LAN**, so OBS Studio can render the scoreboard as a
@@ -18,7 +18,7 @@ One native Rust process hosts every webview and the LAN server.
 ```mermaid
 graph TB
     subgraph proc["Native process (Rust)"]
-        CORE["AppState<br/>ScoreboardState + TimerEngine + Settings + Presets"]
+        CORE["AppState<br/>ScoreboardState + TimerEngine + Settings + Presets + LayoutService"]
         CMD["Tauri commands"]
         EV["Event bridge (app.emit)"]
         HTTP["axum server<br/>0.0.0.0:3001"]
@@ -30,7 +30,7 @@ graph TB
 
     subgraph wv["Webviews"]
         MAIN["main: controls + status bar"]
-        FEAT["settings · outputs · presets ·<br/>recording · video-generator · about"]
+        FEAT["settings · outputs · presets · scoreboard-designer ·<br/>recording · video-generator · about"]
     end
 
     subgraph lan["LAN clients"]
@@ -49,13 +49,14 @@ graph TB
     FEAT -->|frame bytes| VID
 ```
 
-**Rust is always the source of truth.** Every mutation is a command to Rust and every UI
-update arrives as a broadcast event. Webviews never mutate state locally.
+**Rust owns authoritative match state, settings, presets and layout storage.** The
+designer edits a private draft in the webview. Save and Apply are distinct commands
+to Rust; no draft edit changes the match or the live output.
 
 **The main window is a control surface, not a dashboard.** It holds only the scoreboard
 values, the buttons that change them, and a status bar. Settings, preview/sharing,
-presets, recording and video generation each live in a dedicated window opened from the
-native menu.
+presets, the designer, recording and video generation each live in a dedicated window
+opened from the native menu.
 
 ### Key design decisions
 
@@ -63,7 +64,7 @@ native menu.
 | ------------------------------------------- | --------------------------------------------------------------------------- |
 | Tauri v2, pure Rust backend (axum)          | One small process, no Node runtime or sidecar server                        |
 | React + Vite, no SSR, no Next.js            | Tauri serves a static bundle; Vite handles the many HTML entry points       |
-| Rust owns all state; the UI is a view       | Removes a whole class of desync bugs and any timer-ownership handoff        |
+| Rust owns shared and persistent state       | Removes a whole class of desync bugs and any timer-ownership handoff        |
 | Types generated from Rust with ts-rs        | Contracts cannot drift between backend and frontend                         |
 | `/control` is a real React app              | Shares components and styling with the desktop UI                           |
 | Token-protected writes on the LAN           | Nobody on the venue Wi-Fi can change the score without the token            |
@@ -87,6 +88,8 @@ src-tauri/
     timer.rs        TimerEngine (monotonic, countdown / count-up)
     settings.rs     Settings load/save/migrate, apply identity to the scoreboard
     presets.rs      team & match presets, presets.json
+    layouts/        durable layout library and publication
+    team_logos.rs   immutable team-logo assets
     menu.rs         native menu bar, menu events, debounced rebuild
     windows.rs      AppWindow singleton manager, geometry and zoom
     net.rs          LAN address discovery
@@ -107,6 +110,8 @@ src/
   entries/         one entry per HTML page (desktop windows and LAN pages)
   components/      Scoreboard, ScoreboardControl, StatusBar, ui primitives, icons
   features/remote/ the /control phone remote
+  features/scoreboardDesigner/ editor model and interactions
+  lib/layouts/     layout resolution, bindings and rendering
   lib/             transports, stores, hooks, format, scoreboard geometry, canvas renderer
 pages/             HTML shells, one per entry
 scripts/           dev.mjs, fetch-ffmpeg.mjs, WS smoke tests
@@ -121,14 +126,14 @@ exists but the overlay is not implemented yet — see
 [`AppState`](../src-tauri/src/state.rs) is shared as `Arc<AppState>`: registered with
 `app.manage()` **and** passed as the axum router state, so commands and LAN handlers touch
 the same allocation. It holds the `ScoreboardState`, `Settings`, the preset library, the
-`TimerEngine`, the control token, the window prefs and a `broadcast` channel of
-`ServerEvent`s.
+`TimerEngine`, the `LayoutService`, the control token, the window prefs and a `broadcast`
+channel of `ServerEvent`s.
 
-Every mutation — Tauri commands, WebSocket commands, REST, the timer tick, menu items —
-goes through **`AppState::dispatch(Action)`**. There is exactly one place that writes
-`ScoreboardState`. Adding a feature means adding an `Action` variant, and the compiler
-points at every place that must handle it. The action list and its semantics are in
-[protocol.md](protocol.md#actions).
+Match actions from Tauri, WebSocket and REST go through
+**`AppState::dispatch(Action)`**. Settings that mirror onto match state and timer ticks
+also run in Rust. Layout commands use `LayoutService` instead: applying a layout only
+changes presentation, not scores, period or timer. The match action list and its
+semantics are in [protocol.md](protocol.md#actions).
 
 Invariants:
 
@@ -181,6 +186,7 @@ All files live in `app_config_dir()`:
 | `settings.json`        | [`Settings`](../src/bindings/Settings.ts)                           | [settings.rs](../src-tauri/src/settings.rs)               |
 | `presets.json`         | [`PresetLibrary`](../src/bindings/PresetLibrary.ts)                 | [presets.rs](../src-tauri/src/presets.rs)                 |
 | `layouts.json`         | [`LayoutStorageDocument`](../src/bindings/LayoutStorageDocument.ts) | [layouts/storage.rs](../src-tauri/src/layouts/storage.rs) |
+| `team-logos/`          | Immutable PNG/JPEG assets referenced by id                           | [team_logos.rs](../src-tauri/src/team_logos.rs)           |
 | `window-geometry.json` | Per-label window geometry (incl. scale factor) + zoom               | [state.rs](../src-tauri/src/state.rs)                     |
 
 Settings/preset/window persistence rules:
@@ -208,8 +214,11 @@ backed-up recovery. See the
 [layout recovery contract](features/scoreboard_designer/scoreboard-designer-contracts.md#persistence-recovery-and-transaction-completion).
 
 Library/status notifications are desktop-only; only the frozen publication enters
-the server event channel. P2 does not enable custom rendering or HTTP/WS layout
-synchronization; those integrations remain later packages.
+the server event channel. `/scoreboard` receives it in the page bootstrap and follows
+WebSocket `layout` updates; Outputs & Sharing previews the same page and uses its
+published dimensions. The Video Generator selects a saved layout separately and
+freezes that revision at the start of the export. See the [wire protocol](protocol.md)
+and [video pipeline](features/recording-video.md#pipeline).
 
 ## Windows
 
@@ -272,6 +281,7 @@ Built in [`menu.rs`](../src-tauri/src/menu.rs) and attached to `main` only with
 | **Presets**    | Manage Presets…            | `open:presets`             | `Ctrl+P`                          |
 |                | _one item per fixture_     | `preset:load:<id>`         | —                                 |
 | **Broadcast**  | Outputs & Sharing…         | `open:outputs`             | `Ctrl+O`                          |
+|                | Scoreboard Designer…       | `open:scoreboard-designer` | —                                 |
 |                | Overlay Mode               | `tools:overlay`            | `F9` — `overlay` feature only     |
 |                | Recording…                 | `open:recording`           | `Ctrl+R` (release builds)         |
 |                | Video Generator…           | `open:video`               | —                                 |

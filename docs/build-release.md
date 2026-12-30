@@ -7,7 +7,7 @@ Targets: **Windows** (NSIS + MSI) and **Linux** (AppImage + deb).
 | Tool      | Version                                             |
 | --------- | --------------------------------------------------- |
 | Rust      | stable                                              |
-| Node      | 20                                                  |
+| Node      | 20.19+ on the Node 20 line used in CI                |
 | pnpm      | 10 (`packageManager` in `package.json`)             |
 | Tauri CLI | `@tauri-apps/cli` v2, a dev dependency (not global) |
 
@@ -34,8 +34,10 @@ oldest distro you support. CI uses Ubuntu 22.04.
 | `pnpm vite:dev` / `vite:build`                | Frontend only (`vite:build` runs `tsc --noEmit` first)                                                 |
 | `pnpm bindings`                               | Regenerate `src/bindings/` from Rust (ts-rs), then prettier                                            |
 | `pnpm lint`                                   | ESLint                                                                                                 |
+| `pnpm test:unit`                              | Vitest unit tests                                                                                      |
 | `pnpm rust:fmt` / `rust:clippy` / `rust:test` | cargo fmt / clippy `-D warnings` / cargo test                                                          |
-| `pnpm check`                                  | `lint` + `vite:build` + `rust:clippy` + `rust:test` — the CI gate                                      |
+| `pnpm check`                                  | `lint` + `test:unit` + `vite:build` + `rust:clippy` + `rust:test` — the CI gate                        |
+| `pnpm version:app`                            | Set or bump the app version across manifests                                                         |
 
 `tauri.conf.json` runs `pnpm bindings` before `vite:dev` / `vite:build`, so dev and build
 always use current types. The dev server is `http://localhost:1420/pages/`.
@@ -117,8 +119,10 @@ Release named `Scoreboard Server <tag>`.
 
 ## Versioning and release
 
-- Bump the version in **`src-tauri/tauri.conf.json`, `package.json` and
-  `src-tauri/Cargo.toml`** together.
+- Run `pnpm version:app X.Y.Z` (or `patch`, `minor`, `major`) to update
+  `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` together.
+  Add `--dry` to preview without writing. Run the checks and commit the version
+  changes, including any resulting update to `src-tauri/Cargo.lock`, before tagging.
 - Tag `vX.Y.Z` and push the tag → CI builds Windows and Linux bundles → draft release.
   Review and publish it manually.
 - An auto-updater (`tauri-plugin-updater`) is intentionally not set up; it needs signed
@@ -127,7 +131,7 @@ Release named `Scoreboard Server <tag>`.
 ## Release checklist
 
 1. `pnpm check` passes; bindings are committed.
-2. Version bumped in all three files.
+2. Version bumped and committed using `pnpm version:app`.
 3. Fresh install on a clean Windows VM: server starts, firewall prompt appears,
    `/scoreboard` renders in OBS, `/control` works from a phone with the token.
 4. Every menu entry opens its window once and focuses it on a second invocation; every

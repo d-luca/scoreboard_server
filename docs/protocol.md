@@ -136,9 +136,17 @@ curl -X POST http://localhost:3001/api/action \
   -d '{"action":"timer-start"}'
 ```
 
-**`/value/{property}`** accepts every `ScoreboardState` field except `eventLogo` and
-`revision`; unknown → `404`. `timer` is formatted `MM:SS`; everything else is stringified.
-The page is transparent, white, 48 px, bold, centred, and live-updates over WebSocket.
+**Scalar fields.** `/value/{property}` and `/api/scoreboard/{property}` share this
+[allowlist](../src-tauri/src/server/routes.rs):
+
+- `teamHomeName`, `teamAwayName`, `teamHomeScore`, `teamAwayScore`, `teamHomeColor`, `teamAwayColor`
+- `timer`, `half`, `halfPrefix`, `isTimerRunning`, `timerLoadout1`, `timerLoadout2`, `timerLoadout3`
+
+Other fields, including `timerDirection`, `teamHomeLogoId`, `teamAwayLogoId`,
+`eventLogo` and `revision`, return `404` on these routes. `timer` uses `MM:SS` with
+total minutes; other values are returned as text. The `/value` page is transparent
+with white, bold, centred 48 px text and updates over WebSocket. It does not use
+the published layout or animate scores.
 
 **CORS** is open (`allow_origin(Any)`, `GET`/`POST`) for OBS and dashboards. That is
 acceptable only because writes require the token.
@@ -179,14 +187,19 @@ the message. Layout commands instead reject with a structured
 | Windows   | `window_open(which)`, `window_close(which)`, `window_list`, `startup_ready`                                                                                                                                                                                          |
 | Server    | `server_get_info` → `ServerInfo`, `server_get_status` → `ServerStatus`, `server_regenerate_token`                                                                                                                                                                    |
 | Settings  | `settings_get`, `settings_set(patch: SettingsPatch)`                                                                                                                                                                                                                 |
-| Presets   | `presets_get`, `team_preset_create/update/delete`, `match_preset_create/update/delete`, `preset_load` — see [features/presets.md](features/presets.md)                                                                                                               |
+| Presets   | `presets_get`, `team_group_create/update/delete`, `team_preset_create/update/delete`, `match_preset_create/update/delete`, `preset_load` — see [features/presets.md](features/presets.md#commands-and-events)                                                         |
+| Team logos | `team_logo_select` → imported asset id or `null` on cancellation; `team_logo_data(id)` → data URL for a stored asset                                                                                                                                                 |
 | Layouts   | `layouts_get`, `layouts_create`, `layouts_save`, `layouts_rename`, `layouts_delete`, `layouts_apply`, `layouts_recover` — desktop-only; see [layout operations](features/scoreboard_designer/scoreboard-designer-contracts.md#desktop-operations-and-event-boundary) |
 | Buzzer    | `buzzer_get_track`, `buzzer_select_track` (file dialog), `buzzer_clear_track`                                                                                                                                                                                        |
 | Recording | `recording_start`, `recording_stop`, `recording_status`, `recording_get_output_dir`, `recording_select_output_dir`, `recording_list_recent`                                                                                                                          |
-| Video     | `video_load_recording`, `video_select_recording`, `video_select_output`, `video_generate`, `video_frames`, `video_push_frames`, `video_cancel`, `video_progress`, `video_open_with_recording`, `video_take_pending_recording`                                        |
+| Video     | `video_load_recording`, `video_select_recording`, `video_select_output`, `video_generate`, `video_frames`, `video_logo_asset`, `video_push_frames`, `video_cancel`, `video_progress`, `video_open_with_recording`, `video_take_pending_recording`                    |
 
 Recording and video commands are covered in
 [features/recording-video.md](features/recording-video.md).
+`team_logo_select` opens the desktop PNG/JPEG file picker and imports the asset.
+It does not assign the id to a team: callers set `teamHomeLogoId` or `teamAwayLogoId`
+through `settings_set`, or set `logoId` in a team preset. `video_logo_asset(id)` reads
+the asset embedded in the active export's recording, not the live logo library.
 
 [`ServerInfo`](../src/bindings/ServerInfo.ts) carries LAN addresses, URLs and the QR SVG —
 expensive, emitted rarely. [`ServerStatus`](../src/bindings/ServerStatus.ts) carries the
@@ -234,7 +247,8 @@ Tauri implementation listens to `layouts:published` before reading `layouts_get`
 [`SettingsPatch`](../src/bindings/SettingsPatch.ts) through `settings_set`, which:
 
 - validates with the same rules as `ScoreboardPatch`;
-- mirrors identity, prefix and loadouts into the live scoreboard (bumping `revision`);
+- mirrors identity (including logo ids), prefix and loadouts into the live scoreboard
+  (bumping `revision`);
 - routes `timerDirection` through `TimerSetDirection`;
 - replaces the whole `hotkeys` override map when present (`{}` restores the defaults);
 - emits `settings:changed` so every open window updates;

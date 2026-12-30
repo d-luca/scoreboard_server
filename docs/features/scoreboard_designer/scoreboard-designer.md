@@ -10,16 +10,16 @@
 > manual release checks (HiDPI, OBS, native interactions) are still pending.
 > Layout import/export remains deferred.
 >
-> The product decisions below, including the P0 defaults approved on 2026-10-20,
-> define the complete feature, including behaviour not yet available.
-> Package status and remaining verification are recorded in the implementation plan.
+> For the current workflow, start with the [editor guide](scoreboard-designer-editor.md).
+> This contract records the approved defaults and explicitly marks deferred work.
+> Package status and verification evidence are in the implementation history.
 
 This document defines the feature's scope, saved-definition lifecycle and external
 behaviour. Companion documents cover:
 
 - [Editor UI and interactions](scoreboard-designer-editor.md).
 - [Approved P0 technical contracts](scoreboard-designer-contracts.md).
-- [Proposed architecture and implementation plan](scoreboard-designer-implementation.md).
+- [Architecture and implementation history](scoreboard-designer-implementation.md).
 
 ## Goal and boundary
 
@@ -118,10 +118,10 @@ The current skewed scoreboard remains available unchanged as a protected
 cannot be edited, deleted or duplicated into a custom layout: skew is outside
 the initial custom-designer capabilities.
 
-Custom layouts use their own per-score animation selections. The existing
-global score-animation setting continues to control Classic and individual
-`/value/*` score outputs, not custom layouts. UI wording must explain that scope.
-New score elements and both starter scores default to **None**.
+Custom layouts use their own per-score animation selections. The global
+score-animation setting controls Classic, not custom layouts. Standalone
+`/value/*` pages render plain text rather than rolling scores. New score
+elements and both starter scores default to **None**.
 
 New custom layouts offer **Blank** and a **basic editable scoreboard starter**.
 The starter uses supported rectangular styling and the standard bound values;
@@ -238,7 +238,7 @@ selected definition is frozen at generation start and used for the entire job.
 Later saves, deletes or live Apply operations cannot change that job.
 
 The selected layout binds to each recorded snapshot, including its recorded
-team names, colours and period prefix, not the current live match settings.
+team names, colours, logos and period prefix, not the current live match settings.
 The same recording can be exported again with a different layout.
 
 Video initially matches layout and values with **static score changes**. It does

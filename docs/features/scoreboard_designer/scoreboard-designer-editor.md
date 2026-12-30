@@ -1,14 +1,26 @@
-# Scoreboard Designer - editor design
-
-> **Status:** P5 shell/library/numeric editing and P6 direct manipulation,
-> history, viewport controls and native close guards implemented on 2026-10-25.
-> Open **Broadcast → Scoreboard Designer…** for private drafts, tree/numeric
-> editing and explicit durable Save. Apply (P7) publishes a saved, clean
-> revision to live output after confirmation.
-> Native designer close, main close and Quit use Save/Discard/Cancel.
+# Scoreboard Designer - editor guide
 
 See the [feature contract](scoreboard-designer.md) for scope and publishing, and
-the [implementation plan](scoreboard-designer-implementation.md) for architecture.
+the [implementation history](scoreboard-designer-implementation.md) for architecture.
+
+## Design and publish a layout
+
+1. Open **Broadcast → Scoreboard Designer…** and choose **New Starter** for an
+   editable scoreboard or **New Blank** to start with an empty rendering area.
+2. Select the rendering area or a container in **Elements / Layers**, choose an
+   element type, and click **Add element**. Use **Properties** to set the output
+   size, position, sizing and styling. Free containers let you position children
+   directly; Row and Column containers arrange them in layer order.
+3. Use **Sample** to try values without changing the match, or **Live** to
+   preview the draft with current match data. Neither mode publishes anything.
+4. **Save** the layout to the library. Then choose **Apply** and confirm when
+   you want to put that revision on air. The `/scoreboard` URL stays the same and
+   the match keeps running. If the dimensions change, copy the new width and
+   height from **Broadcast → Outputs & Sharing** into the OBS Browser Source.
+
+To return to the built-in scoreboard, select **Classic** and apply it. To use
+a different layout for a recording, choose it in
+[Video Generator](../recording-video.md#video-generator-window) without applying it.
 
 ## Window and workspace
 
@@ -16,7 +28,7 @@ Use a dedicated, resizable **Scoreboard Designer** window, following the existin
 pattern of separate feature windows rather than adding panels to the main
 match-control window.
 
-The proposed arrangement is:
+The window is arranged as follows:
 
 ```text
  Scoreboard Designer   Current Published Layout:   Selected Layout:
@@ -49,7 +61,7 @@ footer shows whether the draft is saved or modified and whether saved
 appearance changes are still unapplied.
 
 One ribbon groups New Blank, New Starter, Undo, Redo, Save, Apply, Rename,
-Duplicate, Delete and Reload. Each command has an icon and a visible label.
+Duplicate, Delete and Reload. Commands have icons, labels and hover tooltips.
 Classic is selectable but protected from editing, deletion and duplication.
 
 The chevron button collapses or expands all commands together. Layout selection
@@ -68,9 +80,19 @@ Use a tree to expose grouping and nesting. It must support:
 - Hiding and locking elements.
 - Naming generic containers so users can identify their purpose.
 
-A named value already present in the definition cannot be added again, including
-when its existing instance is hidden. Hide preserves the instance; deletion
-makes the value available to add again.
+A match value or team-logo binding already present in the definition cannot be
+added again, including when its existing instance is hidden. Hide preserves the
+instance; deletion makes the binding available to add again.
+
+### Team logos
+
+Choose a PNG or JPEG under **Settings → Scoreboard → Teams**, or load a match
+preset whose teams have saved logos. In the designer, add **Home Logo** or
+**Away Logo** and size it in Properties. It uses the active team's image, fits it
+inside its frame without stretching, and draws no image when that team has no logo.
+The layout stores only the side, not the selected image, so loading a different
+fixture updates the logo without editing or reapplying the layout. Classic does
+not show these team-logo elements.
 
 Tree order determines Row/Column arrangement and painting order. Locking affects
 editor manipulation only, never match-data updates. Hiding a container also hides
@@ -100,6 +122,7 @@ Only show controls relevant to the selected element and its parent's layout.
 | Container       | Size, Free/Row/Column mode, padding, gap, alignment, basic box styling     |
 | Bound value     | Size, applicable position, bundled font, font size, colour, text alignment |
 | Home/away score | Bound-value properties plus independent None/Rolling selection             |
+| Home/away logo  | Size and applicable position; image comes from the bound team              |
 | Static text     | Label content and basic text styling                                       |
 | Rectangle       | Size, applicable position and basic box styling                            |
 | Separator       | Horizontal/vertical orientation, size/thickness and colour                 |
@@ -263,7 +286,7 @@ Provide two modes:
 
 | Mode   | Behaviour                                                                 |
 | ------ | ------------------------------------------------------------------------- |
-| Sample | Editable names, colours, scores, timer, prefix and period for design work |
+| Sample | Editable names, colours, scores, timer, prefix and period; active team logos |
 | Live   | Read-only view of the current authoritative match                         |
 
 The compact footer keeps the mode selector, sample-data toggle and preview status
@@ -282,13 +305,15 @@ overlaps. Changing preview data does not save those values into the published
 definition.
 
 The workspace always previews the draft. Switching to Live data does not publish
-the draft or turn it into the Outputs & Sharing preview.
+the draft or turn it into the Outputs & Sharing preview. Logo assets are not
+editable in either mode.
 
 ## Save, Apply and close behaviour
 
-Save persists the definition only. Apply publishes a saved snapshot and confirms
-an appearance change. The confirmation should identify the old/new layout and
-dimensions, with an OBS-size warning when appropriate.
+Save persists the definition only. Apply publishes a saved snapshot after
+confirmation. The dialog identifies the old and new layouts and their dimensions,
+with an OBS size warning when necessary. Only the applied snapshot is restored to
+live output on restart, even if a newer revision was saved but not applied.
 
 Disable Apply while the draft is dirty, requiring Save first. Do not silently
 combine Save and Apply or accidentally apply an older saved revision while
@@ -414,6 +439,7 @@ specified below. Containers default to Free, start/start flow alignment.
 | Period prefix / number | 100 x 24 / 40 x 24 | Poppins 400, 14px                             |
 | Home/away name         | 200 x 32           | Poppins 600, 18px                             |
 | Home/away score        | 80 x 48            | Anton 400, 40px; animation None independently |
+| Home/away logo         | 64 x 64            | Active team's logo, fitted to the frame       |
 | Static text            | 160 x 32           | `Label`, Poppins 400, 24px                    |
 | Rectangle              | 100 x 24           | Solid white background                        |
 | Separator              | 100 x 2            | Horizontal, solid white                       |

@@ -12,13 +12,17 @@ the app, see the [project README](../README.md).
 | [features/presets.md](features/presets.md)                                                                     | Team and match presets                                                                    |
 | [features/recording-video.md](features/recording-video.md)                                                     | `.sbrec` recordings and WebM video generation                                             |
 | [features/overlay.md](features/overlay.md)                                                                     | Overlay mode and global hotkeys — **planned, not implemented**                            |
-| [Scoreboard Designer: feature contract](features/scoreboard_designer/scoreboard-designer.md)                   | Custom definitions and publishing — **implemented; P9 manual platform checks pending**    |
-| [Scoreboard Designer: editor design](features/scoreboard_designer/scoreboard-designer-editor.md)               | **P5/P6 editing, direct manipulation, history and guarded lifecycle implemented**         |
-| [Scoreboard Designer: P0 contracts](features/scoreboard_designer/scoreboard-designer-contracts.md)             | Model, operations, limits, recovery, rendering and wire contracts — **P1-P8 implemented** |
-| [Scoreboard Designer: implementation plan](features/scoreboard_designer/scoreboard-designer-implementation.md) | **P0-P8 implemented; P9 automated evidence done, Windows/Linux manual checks pending**    |
+| [Scoreboard Designer: feature contract](features/scoreboard_designer/scoreboard-designer.md)                   | Saved layouts, live publication, OBS sizing and video export                            |
+| [Scoreboard Designer: editor guide](features/scoreboard_designer/scoreboard-designer-editor.md)                | Editing workflow, layers, preview data, layout rules and shortcuts                      |
+| [Scoreboard Designer: technical contracts](features/scoreboard_designer/scoreboard-designer-contracts.md)      | Model, operations, limits, recovery, rendering and wire contracts                       |
+| [Scoreboard Designer: implementation history](features/scoreboard_designer/scoreboard-designer-implementation.md) | Work packages and verification evidence                                             |
 | [build-release.md](build-release.md)                                                                           | Toolchain, scripts, CI, packaging, ffmpeg sidecar, release checklist                      |
 | [testing.md](testing.md)                                                                                       | Automated tests and the manual regression checklist                                       |
 | [pitfalls.md](pitfalls.md)                                                                                     | Known traps and the reasons behind non-obvious code                                       |
+
+Scoreboard Designer is available for live output and video export. The
+[manual Windows and Linux release checks](testing.md#cross-surface-conformance-and-release-readiness-p9)
+are still pending.
 
 ## Conventions
 

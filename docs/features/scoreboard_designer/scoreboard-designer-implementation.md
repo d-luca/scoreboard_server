@@ -1,4 +1,4 @@
-# Scoreboard Designer - proposed implementation plan
+# Scoreboard Designer - implementation history
 
 > **Status:** P0 approved on 2026-10-20; P1 completed on 2026-10-22;
 > P2 implemented and Linux-verified on 2026-10-23; Windows checks user-confirmed
@@ -23,20 +23,13 @@
 > [editor design](scoreboard-designer-editor.md) and
 > [P0 technical contracts](scoreboard-designer-contracts.md).
 
-This plan defines reviewable implementation work packages, their actual
-prerequisites, concrete change locations and completion criteria. **P0 and P1 are
-complete; P2-P6 are implemented.** P1 adds pure data
-contracts and validation. P2 adds durable library/publication storage and desktop
-commands. P3 resolves geometry and dynamic bindings without changing Classic
-rendering or match state.
-P4 adds presentation-only rendering APIs and a development proof page; it does
-not activate custom layouts in live output or video.
-P5 adds a desktop-only draft editor with durable Save, not publication.
-P6 adds workspace manipulation, undo/redo and guarded native close/Quit.
-
-The detailed-design gate is closed by the approvals recorded below. Follow the
-approved contracts for subsequent packages; do not treat remaining delivery
-recommendations as existing application behaviour.
+This document records the work packages, dependencies and verification evidence
+behind the shipped designer. P7 made custom layouts available in live output and
+Outputs & Sharing; P8 added independent layout selection for video exports.
+The work-package sections retain their original scope, so a limitation of an
+earlier package is not necessarily a limitation of the app today. For current
+behavior, see the [editor guide](scoreboard-designer-editor.md) and
+[feature contract](scoreboard-designer.md).
 
 ## Roadmap and dependencies
 
@@ -240,8 +233,7 @@ Integration includes:
 - Runtime layout selection in the `/scoreboard` page.
 - Bootstrap/WebSocket support and transport handling for published state.
 - Dynamic root/page styling, output preview sizing and OBS size instructions.
-- Clear animation-setting wording: custom selections versus Classic and
-  single-value outputs.
+- Clear animation-setting wording: per-score custom selections versus Classic.
 
 Do not connect layout visibility to desktop/remote control availability. Do not
 add a second match-mutation path or change recording contents based on the
@@ -788,7 +780,7 @@ Tasks:
 - Update Outputs iframe dimensions, scaled wrapper bounds, published-layout
   identification and OBS size instructions.
 - Keep `/value/*` and the phone remote independent of layout selection.
-  Clarify the existing animation setting's Classic/single-value scope.
+  Distinguish the global Classic toggle from per-score custom animation.
 - Extend the existing standalone-server/smoke approach to cover publication
   fan-out and cold/reconnected clients.
 
@@ -840,8 +832,9 @@ P7b implementation (2026-10-30):
   reads the publication, sizes the iframe and scaled checkerboard from the
   current selection, identifies the published source and gives its OBS dimensions.
 - [Score animation wording](../../../src/entries/Settings/Tabs/ScoreboardTab.tsx)
-  now distinguishes the Classic/single-value global toggle from per-score custom
-  layout choices.
+  distinguishes the global toggle from per-score custom layout choices.
+  The current [single-value entry](../../../src/entries/value.tsx) renders static
+  text and does not use this toggle.
 - [Published dimension tests](../../../src/lib/layouts/publication.test.ts)
   cover Classic compatibility and custom root sizes. LAN entry import isolation
   is enforced by lint and the production build.

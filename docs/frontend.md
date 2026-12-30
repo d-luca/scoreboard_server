@@ -95,9 +95,9 @@ re-implements this spec; change both together.
 
 ## Custom layout renderers
 
-P4 adds isolated, Tauri-free renderer APIs. P7 activates the published
-definition in `/scoreboard` and sizes the Outputs preview from the current
-publication; P8 uses the canvas renderer for video selection and export.
+The Tauri-free renderers share a resolved scene. `/scoreboard` renders the
+published layout, Outputs uses its dimensions, and Video Generator renders
+its selected layout with recorded match data.
 
 Resolve a validated definition once with
 [`resolveLayout`](../src/lib/layouts/resolveLayout.ts), then await
@@ -139,9 +139,9 @@ scene remains visible; when no valid scene has loaded, the page shows an
 explicit unavailable state rather than treating Classic as an implicit fallback.
 Classic continues through its existing renderer at 622 × 80. The Outputs window
 uses the published Classic/custom dimensions for its iframe, preview wrapper
-and OBS instructions. The global score-animation setting affects Classic and
-single-value outputs; custom live values use their independent configured
-animation choices.
+and OBS instructions. The global score-animation setting controls Classic;
+custom live scores use their independent animation choices. The standalone
+`/value/*` pages render plain text regardless of layout or animation setting.
 
 The [P4 proof page and parity checks](testing.md#custom-layout-renderer-proof-p4)
 cover all bundled faces, explicit line breaks/spaces, alignment, alpha, overflow
@@ -165,9 +165,9 @@ New/duplicate remains private until Save. Save never publishes.
 
 Layers and Properties flank a Fit/checkerboard workspace. The shared
 renderer loads exact bundled fonts before showing custom output. Sample edits
-are preview-only; Live reads desktop state without dispatching actions.
-Save/Discard/Cancel guards include pending invalid fields, and modal dialogs
-isolate keyboard focus. Classic is protected.
+are preview-only; Live reads desktop state without dispatching actions. Both
+modes use the active teams' logos. Save/Discard/Cancel guards include pending
+invalid fields, and modal dialogs isolate keyboard focus. Classic is protected.
 
 The [workspace](../src/features/scoreboardDesigner/Preview.tsx) adds Free move/
 eight-handle resize, flow-subtree insertion, pointer cancellation, logical
@@ -184,7 +184,10 @@ Save/Discard/Cancel. Save awaits durable completion; failure keeps the draft
 and window open. Native authorization waits for the layout queue to drain.
 Initialization/timeout failures are visible and never authorize close.
 Apply publishes the saved revision after confirmation and is disabled while the
-draft is dirty; scoreboard/Outputs/video routes only follow the published layout.
+draft is dirty. `/scoreboard` and the Outputs preview follow the published layout.
+[Video Generator](features/recording-video.md#video-generator-window) uses a separate
+selection of Classic or a saved custom layout; exporting never changes the live
+publication.
 
 ## Main window
 
@@ -199,13 +202,14 @@ and a full-width Reset Scoreboard. Team names and colors are displayed here but 
 Settings. In countdown, Start and Reset are disabled at `00:00`; count-up can start from
 `00:00`. Buttons with a hotkey show a `HotkeyBadge` and a tooltip.
 
-Loading a preset or resetting the timer while it is running asks for confirmation.
-Resetting stops the timer and sets it to `00:00`; loading a preset pauses it and replaces
-its time. Cancelling leaves the running timer untouched; paused timers apply either
-action immediately. The shared store applies this guard to desktop buttons,
-keyboard shortcuts, and remote-control buttons. Desktop uses the asynchronous native
-Tauri dialog (`dialog:allow-message`); the phone remote uses browser confirmation.
-Repeated preset or timer-reset requests are ignored while confirmation or the confirmed action is pending.
+Loading a timer preset or resetting the timer asks for confirmation only while the
+timer is running. Timer Reset stops it and sets it to `00:00`; a timer preset pauses it
+and sets the configured duration. **Reset Scoreboard** always asks before clearing
+the scores and timer and returning the period to 1, even when the timer is paused.
+Cancelling leaves the match unchanged. The shared store guards these actions for buttons and
+shortcuts. Desktop uses the asynchronous native Tauri dialog (`dialog:allow-message`);
+the phone remote uses browser confirmation. Further reset and timer-preset requests
+are ignored while a confirmation or confirmed action is pending.
 
 **StatusBar** ([`components/StatusBar/`](../src/components/StatusBar/)): one `h-8` strip,
 never wrapping; every badge is a real `<button>`.
@@ -231,8 +235,9 @@ over the defaults, and both the listener and the button badges read from it.
 ## Feature windows
 
 - **Settings** ([`entries/Settings/`](../src/entries/Settings/)) — tabs _Scoreboard_
-  (names, colors, prefix; timer direction toggle and `MM:SS` loadouts; Appearance →
-  Score animation), _Server_ (port, require token, regenerate token, bound addresses), _Buzzer_ (auto
+  (names, colors, optional PNG/JPEG logos, prefix; timer direction toggle and `MM:SS`
+  loadouts; Appearance → Classic score animation), _Server_ (port, require token,
+  regenerate token, bound addresses), _Buzzer_ (auto
   play, track, default, test), _Key Bindings_ (click a shortcut and press the new combo;
   Esc cancels; per-row Reset and Restore All Defaults; duplicates and the native menu
   accelerators `Ctrl+,` `Ctrl+=` `Ctrl+-` `Ctrl+0` `Ctrl+P` are rejected). No Save button:
