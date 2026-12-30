@@ -67,18 +67,25 @@ export interface ScoreboardStore {
 	reset(): Promise<void>;
 }
 
+const confirmationMessages = {
+	reset: "This will clear both scores, reset the period, and stop and reset the timer. Continue?",
+	"timer-stop": "The timer is running. Resetting it will stop it and set the time to 00:00. Continue?",
+	"timer-loadout":
+		"The timer is running. Loading a preset will pause it and replace the current time. Continue?",
+};
+
 export function createScoreboardStore(
 	transport: ScoreAnimationAwareTransport,
-	confirmTimerChange: (
+	confirmAction: (
 		message: string,
-		action: "timer-loadout" | "timer-stop",
+		action: keyof typeof confirmationMessages,
 	) => boolean | Promise<boolean> = (message) => window.confirm(message),
 ): UseBoundStore<StoreApi<ScoreboardStore>> {
 	let unsubscribe: (() => void) | undefined;
 	let unsubscribeStatus: (() => void) | undefined;
 	let unsubscribeAuthorization: (() => void) | undefined;
 	let unsubscribeScoreAnimation: (() => void) | undefined;
-	let timerChangePending = false;
+	let confirmationPending = false;
 
 	return create<ScoreboardStore>((set, get) => {
 		const acceptState = (next: ScoreboardState): void => {
@@ -114,22 +121,14 @@ export function createScoreboardStore(
 				}
 			},
 			dispatch: async (action) => {
-				const timerAction =
-					action.action === "timer-loadout" || action.action === "timer-stop" ? action.action : null;
-				if (timerAction !== null && timerChangePending) return;
-				const requiresConfirmation = timerAction !== null && get().state.isTimerRunning;
-				if (requiresConfirmation) timerChangePending = true;
+				const kind = action.action;
+				const isTimerChange = kind === "timer-loadout" || kind === "timer-stop";
+				if ((kind === "reset" || isTimerChange) && confirmationPending) return;
+				const requiresConfirmation = kind === "reset" || (isTimerChange && get().state.isTimerRunning);
+				if (requiresConfirmation) confirmationPending = true;
 				set({ error: null });
 				try {
-					if (
-						requiresConfirmation &&
-						!(await confirmTimerChange(
-							timerAction === "timer-stop"
-								? "The timer is running. Resetting it will stop it and set the time to 00:00. Continue?"
-								: "The timer is running. Loading a preset will pause it and replace the current time. Continue?",
-							timerAction,
-						))
-					) {
+					if (requiresConfirmation && !(await confirmAction(confirmationMessages[kind], kind))) {
 						return;
 					}
 					await transport.dispatch(action);
@@ -137,7 +136,7 @@ export function createScoreboardStore(
 					set({ error: error instanceof Error ? error.message : String(error) });
 					throw error;
 				} finally {
-					if (requiresConfirmation) timerChangePending = false;
+					if (requiresConfirmation) confirmationPending = false;
 				}
 			},
 			incHome: () => get().dispatch({ action: "score-home-inc" }),
