@@ -35,18 +35,15 @@ const TARGETS = {
 		url: "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
 		archive: "ffmpeg.zip",
 		// <archive>/ffmpeg-*-essentials_build/bin/ffmpeg.exe
-		pick: (dir) => join(readdirSync(dir)[0], "bin", "ffmpeg.exe"),
-		extract: (archive, dir) =>
-			execFileSync("powershell", ["-NoProfile", "-Command", `Expand-Archive -Force '${archive}' '${dir}'`], {
-				stdio: "inherit",
-			}),
+		binary: join("bin", "ffmpeg.exe"),
+		extract: (archive, dir) => execFileSync("tar.exe", ["-xf", archive, "-C", dir], { stdio: "inherit" }),
 		exe: ".exe",
 	},
 	"x86_64-unknown-linux-gnu": {
 		url: "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz",
 		archive: "ffmpeg.tar.xz",
 		// <archive>/ffmpeg-*-amd64-static/ffmpeg
-		pick: (dir) => join(readdirSync(dir)[0], "ffmpeg"),
+		binary: "ffmpeg",
 		extract: (archive, dir) => execFileSync("tar", ["-xJf", archive, "-C", dir], { stdio: "inherit" }),
 		exe: "",
 	},
@@ -88,10 +85,15 @@ try {
 	await pipeline(response.body, createWriteStream(archive));
 
 	console.log("extracting…");
-	target.extract(archive, work);
-	const binary = join(work, target.pick(work));
-	if (!existsSync(binary)) {
-		throw new Error(`ffmpeg binary not found in archive at ${binary}`);
+	const extracted = join(work, "extracted");
+	mkdirSync(extracted);
+	target.extract(archive, extracted);
+	const binary = readdirSync(extracted, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory())
+		.map((entry) => join(extracted, entry.name, target.binary))
+		.find((path) => existsSync(path));
+	if (!binary) {
+		throw new Error(`ffmpeg binary not found in archive: expected */${target.binary}`);
 	}
 	copyFileSync(binary, stagingDest);
 	renameSync(stagingDest, dest);
