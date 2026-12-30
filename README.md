@@ -1,13 +1,14 @@
 # Scoreboard Server
 
 A desktop scoreboard for live sports streams. Manage scores and the game timer,
-add a transparent scoreboard to OBS, and control the match from your phone.
+design your own OBS scoreboard, and control the match from your phone.
 No cloud, no account: everything stays on your local network.
 
 Available for **Windows and Linux**.
 
 [Download the latest release](../../releases/latest) ·
-[Quick start](#quick-start) · [Screenshots](#screenshots) ·
+[Quick start](#quick-start) · [Scoreboard Designer](#custom-scoreboard-layouts) ·
+[Screenshots](#screenshots) ·
 [Developer docs](docs/README.md)
 
 ## Features
@@ -16,10 +17,11 @@ Available for **Windows and Linux**.
   and start, pause or stop the timer.
 - **Flexible timer**: count down or up, save three timer durations for quick
   access, and sound a buzzer when the countdown reaches zero.
-- **Your team's look**: customize team names, colors and period labels, with
-  optional rolling score animations. Settings are remembered between sessions.
-- **Team and match presets**: save teams and fixtures to set up the next match
-  without entering everything again.
+- **[Scoreboard Designer](#custom-scoreboard-layouts)**: start with an editable
+  template or a blank canvas. Arrange live scores, timer, team names and logos,
+  then publish your layout to OBS.
+- **Team and match presets**: organize teams into groups, save their colors and
+  logos, and load fixtures without re-entering team details.
 - **OBS integration**: a transparent scoreboard that updates live and reconnects
   automatically, plus individual values for custom layouts.
 - **Phone remote**: scan a QR code to control the match from a phone or tablet
@@ -33,6 +35,10 @@ Available for **Windows and Linux**.
 
 ![Scoreboard Server main window with score, timer, period and buzzer controls](screenshots/main-window.png)
 
+### Scoreboard Designer
+
+![Scoreboard Designer showing a custom layout with team logos, the layer tree and the Properties panel](screenshots/scoreboard-designer.png)
+
 ### In OBS Studio
 
 ![Live scoreboard displayed as a browser-source overlay in OBS Studio](screenshots/obs-studio.png)
@@ -41,11 +47,11 @@ OBS Studio is shown for demonstration only and is not included with Scoreboard
 Server. All rights to OBS Studio belong to their respective owners.
 
 <details>
-<summary>More screenshots: settings, presets, recording and sharing</summary>
+<summary>More screenshots: settings, presets, recording, video and sharing</summary>
 
 ### Outputs & Sharing
 
-![Scoreboard preview, OBS URLs, phone remote and single-value outputs, with the remote QR code hidden](screenshots/outputs-sharing.png)
+![Scoreboard preview, OBS URLs, phone remote and single-value outputs](screenshots/outputs-sharing.png)
 
 ### Scoreboard settings
 
@@ -110,10 +116,10 @@ The AppImage requires the system WebKitGTK 4.1 runtime
 1. Launch **Scoreboard Server** and wait for the server badge in the status bar
    to turn green.
 2. Open **Settings → Scoreboard** to set team names, colors, the period label
-   and timer durations.
-3. Open **Broadcast → Outputs & Sharing** and copy the scoreboard URL into an
-   OBS Browser Source. Set its size to the one shown there: **622 × 80** for
-   the Classic scoreboard, or the size of your published custom layout.
+   and timer durations. Use the built-in Classic scoreboard or
+   [design your own](#custom-scoreboard-layouts).
+3. Open **Broadcast → Outputs & Sharing** and [add the scoreboard to OBS](#obs-setup)
+   using the URL and size shown there.
 4. Use the main window's score buttons, period controls and timer to run the
    match. OBS updates automatically.
 5. To control the match from a phone, connect it to the same network and scan
@@ -123,49 +129,72 @@ The AppImage requires the system WebKitGTK 4.1 runtime
 
 - **Scores and periods**: use `+` and `-` to adjust scores and the current half
   or period.
-- **Timer**: start, pause or stop the clock. Choose a saved duration from the
-  controls or **Presets → Timer 1/2/3**. Use reset to clear the match.
+- **Timer**: use **Start** or **Pause** and choose a saved duration using the
+  three preset buttons in the main window (default shortcuts: `Ctrl+1`, `Ctrl+2`,
+  `Ctrl+3`). **Reset Timer** stops and clears only the clock. Loading a preset
+  or resetting the timer while it's running asks for confirmation.
+- **Reset Scoreboard**: after confirmation, clear both scores and the timer and
+  return to period 1. Team settings and timer presets are kept.
 - **Count down or up**: choose the direction in **Settings → Scoreboard**.
-  Countdown can sound the buzzer at `00:00`; count-up stops at `99:59:59`
-  without a buzzer.
-- **Appearance**: change team names, colors and the period label in Settings.
-  Enable rolling scores under **Settings → Scoreboard → Appearance**.
-- **Presets**: save teams and match setups in the **Presets** window and load
-  them again for your next fixture.
+  Countdown can sound the buzzer at `00:00`. Count-up caps the displayed time
+  at 99 hours, 59 minutes and 59 seconds without stopping or buzzing.
+- **Rolling scores**: use **Settings → Scoreboard → Appearance → Classic score
+  animation** for Classic, or set each score's animation in the Designer.
+- **Presets**: use **Presets → Manage Presets…** to save teams, organize them
+  into groups and create fixtures. Load a fixture from the **Presets** menu
+  without clearing the score, period or timer.
+- **Shortcuts**: customize the desktop controls in **Settings → Key Bindings**.
 
 ## OBS setup
 
 1. In OBS, add a **Browser Source**.
-2. Paste the scoreboard URL from **Broadcast → Outputs & Sharing**:
-   `http://<pc-ip>:<port>/scoreboard`.
+2. In **Broadcast → Outputs & Sharing**, copy the **Local output** URL if OBS
+   runs on the same PC, or reveal **LAN outputs** and copy a LAN URL if OBS
+   runs on another computer. Paste it into the Browser Source.
 3. Set the width and height shown in **Outputs & Sharing**: **622 × 80** for
-   Classic, or the published custom layout's size. The background is
-   transparent.
+   Classic, or the published custom layout's size. Classic has a transparent
+   background; custom layouts use the background you set in the Designer.
 4. Leave **Shutdown source when not visible** off to keep it connected between
    scenes. The page reconnects automatically if the connection drops.
 
-`<pc-ip>` is the scoreboard PC's LAN address. `<port>` defaults to `3001` and
-can be changed in **Settings → Server**. Always copy the exact URL from
-**Outputs & Sharing**, which shows the port the server is actually using.
+A LAN URL looks like `http://<pc-ip>:<port>/scoreboard`, where `<pc-ip>` is the
+scoreboard PC's LAN address. The port defaults to `3001` and can be changed in
+**Settings → Server**. Copy the exact URL from **Outputs & Sharing**, which shows
+the port the server is actually using.
 
 ### Ticker / single-value sources
 
-For a custom layout, use an individual value instead of the whole scoreboard:
-`http://<pc-ip>:<port>/value/timer`. Other fields include `teamHomeScore`,
-`teamAwayScore`, `half` and `teamHomeName`.
+To build a layout directly in OBS, add individual values as separate browser
+sources. Pick a field under **Single-value outputs** in **Outputs & Sharing**,
+or use a URL like `http://<pc-ip>:<port>/value/timer`. Other fields include
+`teamHomeScore`, `teamAwayScore`, `half` and `teamHomeName`.
 
-### Custom scoreboard layouts
+## Custom scoreboard layouts
 
-Open **Broadcast → Scoreboard Designer…** to build your own scoreboard from
-rows, columns, labels and match values, at any size up to 4K.
+1. Open **Broadcast → Scoreboard Designer…**. Choose **New Starter** for an
+   editable scoreboard or **New Blank** to build from scratch.
+2. Add live values, labels and shapes in **Elements / Layers**. Position them
+   freely or group them in rows and columns. Use **Properties** to set the
+   colors, fonts and output size, up to **3840 × 2160** in landscape or
+   **2160 × 3840** in portrait.
+3. Preview with **Sample** values or switch to **Live** to see your current
+   match data. Neither mode changes the match or what OBS sees.
+4. **Save** the layout to keep it in your library. Then choose **Apply** and
+   confirm to put that saved version on air. OBS switches without a refresh,
+   and the match keeps running.
 
-- **Save** stores the layout in your library; it does not change what OBS shows.
-- **Apply** publishes a saved layout to the `/scoreboard` source. Open scoreboards
-  switch without a refresh, and the match keeps running. Apply Classic to go back.
-- After applying a layout with a different size, update the Browser Source size
-  to the one shown in **Outputs & Sharing**.
-- The published layout is restored after a restart, even if you saved later
-  edits without applying them.
+To show team logos, choose PNG or JPEG images in **Settings → Scoreboard →
+Teams**, or load a fixture with logos. Add **Home Logo** and **Away Logo**
+elements to the layout to show the active teams' images.
+
+**Save does not publish.** The app restores the last applied layout after a
+restart, even if you've saved newer edits. The `/scoreboard` URL stays the
+same when you apply another layout, but if its size changes, copy the new
+width and height from **Outputs & Sharing** into OBS. To go back to the
+built-in scoreboard, select and apply **Classic**.
+
+See the [Designer guide](docs/features/scoreboard_designer/scoreboard-designer-editor.md)
+for layout rules, editing shortcuts and preview options.
 
 ## Phone remote
 
@@ -184,7 +213,7 @@ on the network.
 ### Record the scoreboard
 
 Open **Broadcast → Recording…** and start a recording. The app saves the
-scoreboard state once per second, not your camera feed or audio.
+scoreboard state once per second, not your camera feed, audio or live layout.
 
 - The **REC** badge in the main status bar shows that recording is active.
 - Closing the recording window does **not** stop recording. Stop it from the
@@ -226,8 +255,8 @@ config folder, then reopen it. This restores defaults:
 
 ## Development
 
-This branch uses **Tauri 2, Rust, React and TypeScript**. To run from source,
-install Node.js 20+, pnpm 10, Rust stable and the
+The app uses **Tauri 2, Rust, React and TypeScript**. To run from source,
+install Node.js 20 (20.19+), pnpm 10, Rust stable and the
 [platform prerequisites](docs/build-release.md#toolchain), then run:
 
 ```bash
@@ -238,7 +267,7 @@ pnpm dev
 For video generation in development, install ffmpeg and make sure it is on
 `PATH`.
 
-- `pnpm check`: lint, type-check, build, clippy and Rust tests.
+- `pnpm check`: lint, Vitest unit tests, type-check, build, clippy and Rust tests.
 - `pnpm bindings`: regenerate TypeScript bindings from Rust types.
 - `pnpm build`: produce installer bundles.
 
